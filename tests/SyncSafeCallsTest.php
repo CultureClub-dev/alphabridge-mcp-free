@@ -249,7 +249,7 @@ final class SyncSafeCallsTest extends TestCase {
 		// capabilities and the object as WordPress has it, never a value the
 		// package compares.
 		'class-sync-export-rights.php' => array(
-			'current_user_can'          => array( 7, 'withheld(), post(), term(): the capabilities of the account that makes the package, per object.' ),
+			'current_user_can'          => array( 8, 'withheld(), post(), term(): the capabilities of the account that makes the package, per object.' ),
 			'get_post'                  => array( 1, 'post(): the post whose rights are asked, for read_post, edit_post and whether it is publicly viewable.' ),
 			'get_post_type_object'      => array( 1, 'post(): whether WordPress knows its type (no rule of its own otherwise).' ),
 			'get_term'                  => array( 1, 'term(): the term whose rights are asked.' ),
@@ -366,6 +366,8 @@ final class SyncSafeCallsTest extends TestCase {
 			'_n' => array( 4, 'The same texts where a count decides the form: the refusals of the writer and the notes of its parts and of its way back in the journal, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),
 			'_truncate_post_slug'                      => array( 1, 'free_address(): the text before the number, shortened as wp_unique_post_slug() shortens it; reads nothing.' ),
 			'AB_MCP_Builder_Caches::clear'             => array( 1, 'post_write(): the builder caches of the written post (decision 33).' ),
+			'post_type_exists'                         => array( 1, 'lets_back(): whether the plugin of that type runs in this request; reads only.' ),
+			'register_post_type'                       => array( 1, 'lets_back(): the type of an entry the way back takes out of the trash while the plugin of its type is off, for the rest of the one request and public to nobody; no stored value.' ),
 			'remove_filter'                            => array( 4, 'keeping_revisions(): the filters wp_revisions_to_keep and wp_{$post_type}_revisions_to_keep of the one call that saves a post go again (Codex rounds 1 and 2 of branch 11, A3 and A7; every writer of the engine); write_draft(): the filter wp_insert_post_data of the one call that makes the draft of a new post goes again; at_times(): that filter of the one call that changes only the address of a page goes again.' ),
 			'AB_MCP_Builders::markup_meta_refusal'     => array( 2, 'precheck() and restore_right(): a key of a page builder needs unfiltered_html, forward and on the way back, as the free meta writer and its undo ask it (the list of the signatures and the filter, and the capability; GitHub Codex round 1 on free#138, P2); no stored value.' ),
 			'AB_MCP_Meta_Right::ask'                   => array( 3, 'ops_right(), meta_right() for a key only this site has, and meta_lock() for which lock a refusal gets: what WordPress says to one operation on a meta key at the post, a refusal by its default alone told apart from a rule (klick-felder-ohne-regel); rights, no stored value.' ),
@@ -385,6 +387,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'get_option'                               => array( 2, 'with_row(): the default category wp_insert_post() gives a new post with the row (the ownership rule, Codex round 3); read to know what the row call was to write, not compared to the staging site. piece_form(): the same default category in the target form of a new post a run of one piece leaves without a category (T2-P2a), what the row call gives it; read, never written.' ),
 			'get_post_type_object'                     => array( 4, 'precheck(), may(), slug_refusal() and restore_right(): the capabilities of the type.' ),
 			'get_taxonomy'                             => array( 1, 'term_right(): the capabilities of the taxonomy (assign_terms, edit_terms), as the rights ask them; no stored value compared (GitHub Codex round 2 on free#137).' ),
+			'is_object_in_taxonomy'                    => array( 1, 'precheck(): whether a taxonomy is one of the type of an entry of a content type of its own here; no stored value.' ),
 			'get_stylesheet'                           => array( 3, 'parts_refusal(), order_refs() and resolves_here(): the active theme as the core reads it for templates and template parts (get_block_template(), render_block_core_template_part()); asked of the target and the order, never compared with the staging site (branch 9b; the checks of the theme of an object are in Pro since Zweig 7 of the move).' ),
 			'get_term_by'                              => array( 1, 'term_right(): the id of the term of this site a slug names (post_format, and the taxonomies of the identity a subclass adds), for assign_term through map_meta_cap; asked of the rights, never compared with the staging site (decision 28; GitHub Codex round 2 on free#137).' ),
 			'get_user_by'                              => array( 1, 'user_by_login(): the account of this site an author is written as (decision 25).' ),
@@ -410,6 +413,9 @@ final class SyncSafeCallsTest extends TestCase {
 			'wp_update_post'                           => array( 2, 'write_row() and restore_row(): the way forward and back of the row (decisions 17 and 23).' ),
 		),
 		// Elementor itself, asked by the site a page goes to right before it is written, and by both how it runs there (here()).
+		'class-sync-decision.php' => array(
+			'is_object_in_taxonomy' => array( 1, 'own_categories(): whether a taxonomy is one of the type of an entry here, as registered in this request; no stored value.' ),
+		),
 		'class-sync-elementor.php' => array(
 			'->get_element'              => array( 1, 'lacking(): whether Elementor has an element on this site; no stored value compared.' ),
 			'->get_features'             => array( 1, 'switched_off(): whether Elementor knows the container or the elements of Elementor 4 as a feature, for the sentence of a page that stays; nothing compared.' ),
@@ -428,7 +434,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'AB_MCP_Page_Cache::purge_site'  => array( 1, 'files_purged(): the page caches of the whole site once at the end of phase 7 or of a way back where a step changed files of the uploads (GM-9-1, the steering 13.12. 21:50); the call reads no stored value the takeover compares.' ),
 			'AB_MCP_Transfer_Held::refused'   => array( 1, 'of_piece(): whether the code of a refusal within a step is a rule of its piece alone, from the fixed lists of that class; it reads the error handed to it, no stored value.' ),
 			'AB_MCP_Transfer_All::visitor'    => array( 1, 'run_check(): the status of the front page an earlier run of the same chain kept; a number of the journal of this plugin.' ),
-			'AB_MCP_Php_Probe::run'           => array( 2, 'run_verify(): the PHP probe of the site (decision 33); asked_again(): once more the pages that answered with an error of the server without a sign of WordPress. Both read only what the pages answer.' ),
+			'AB_MCP_Php_Probe::run'           => array( 3, 'run_verify(): the PHP probe of the site (decision 33); asked_again(): once more the pages that answered with an error of the server without a sign of WordPress; broken(): right after a swap the pages that ran through before it. All read only what the pages answer.' ),
 			'AB_MCP_Php_Probe::verdict'       => array( 1, 'asked_again(): the result of these answers together; it reads the rows handed to it, no stored value.' ),
 			'AB_MCP_Php_Probe::names_error'   => array( 1, 'sample_asked(): whether WordPress or PHP says itself that the published page ended in an error; it reads the body handed to it, no stored value.' ),
 			'AB_MCP_Protected_Store::available' => array( 1, 'run_check(): whether the store is proved (decision 7: no run without it).' ),
@@ -444,6 +450,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'is_post_type_viewable'           => array( 1, 'viewable(): whether the type of a written object has a page of its own for the sample of decision 33 (a template, a navigation and the other types of branch 9b have none); the types registered in this request.' ),
 			'wp_remote_get'                   => array( 1, 'probe(): the sample of a published object answering 200 with its title (decision 33).' ),
 			'wptexturize'                     => array( 1, 'sample_finding(): the title as a theme shows it texturized (B4); a calculation on the journal\'s title.' ),
+			'taxonomy_exists' => array( 1, 'writer_of(): whether the taxonomy of a term of a content type of its own is registered here; without it the way back waits.' ),
 		),
 		// The run of an assistant only with Pro (part 1 of «KI nur mit Pro»).
 		'class-sync-ai-run.php' => array(
@@ -517,6 +524,20 @@ final class SyncSafeCallsTest extends TestCase {
 		),
 		'class-sync-grant.php' => array(
 			'__' => array( 1, 'the refusals and errors the tools wp_site_* pass on, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),
+		),
+		// The translations of TranslatePress.
+		'class-sync-translations.php' => array(
+			'->get_component' => array( 2, 'query() and name_of(): what of TranslatePress names its tables and its languages; no value of it.' ),
+			'->get_language_names' => array( 1, 'name_of(): a language by its name, for a sentence; no value the takeover compares.' ),
+			'->get_table_name' => array( 1, 'table(): the name of a table of TranslatePress, asked for with SHOW TABLES before anything reads it; no value the takeover compares.' ),
+			'AB_MCP_Put_Live::admitted' => array( 1, 'taken_here(): whether the click has an entrance, for the header of an order; no value the takeover compares.' ),
+			'TRP_Translate_Press::get_trp_instance' => array( 2, 'query() and name_of(): likewise.' ),
+			'apply_filters' => array( 1, 'right(): the capability TranslatePress asks for a translation, through its own filter; asked of the account only.' ),
+			'current_user_can' => array( 1, 'may(): whether this account may translate here; no value the takeover compares.' ),
+			'get_option' => array( 1, 'languages(): the languages TranslatePress has here, which name the bundles; the texts are read from the rows.' ),
+			'home_url' => array( 1, 'host(): the domain of this site, to tell a text that is right only here; compared, and taken out of the hash of a text that never goes.' ),
+			'trp_sanitize_string' => array( 1, 'ordinary(): how TranslatePress would store a translation; only whether it is the same comes of it.' ),
+			'wp_html_excerpt' => array( 1, 'originals(): the beginning of a text, for a sentence; no value the takeover compares.' ),
 		),
 		// What of the copy keeps its own language on this site.
 		'class-sync-languages.php' => array(
@@ -635,7 +656,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'$class::roll_back_left' => array( 1, 'freed(): a transaction of the runs or of the pairs that this request left open is rolled back before its lock goes, at the end of PHP; nothing read, no stored value.' ),
 			'wp_raise_memory_limit'                => array( 1, 'fulfil(): the memory of a confirmed order, as WordPress asks for it on every page of wp-admin (G-5-52); no stored value.' ),
 			'AB_MCP_Auth::connection_state'        => array( 1, 'status(): the answer to the question of the production site whether an AI is connected here (V): the stored connections as verify_token() would let them in, three values; nothing of it is compared, hashed or written.' ),
-			'->get_header'                         => array( 5, 'proven(): the secret of the order in its header, compared with the sheet of the production site; accepts(): the announcement in its header after proven(), checked against ACCEPTED; respond(): those of WIDGETS, HEADER_ROWS and FORMS, each compared with 1; request values, no stored value.' ),
+			'->get_header'                         => array( 6, 'proven(): the secret of the order in its header, compared with the sheet of the production site; accepts(): the announcement in its header after proven(), checked against ACCEPTED; respond(): those of WIDGETS, HEADER_ROWS, FORMS and TRANSLATIONS, each compared with 1; request values, no stored value.' ),
 			'AB_MCP_Copy_Board::act'               => array( 1, 'board(): the one step the order of the production site names, of the sharing (R1) or of a restore point (R3a), done as by the buttons of the cards on this copy, after the one check of cleared(); no value of the takeover.' ),
 			'AB_MCP_Copy_Board::listed'            => array( 1, 'sheet(): compares the refs of an order of copy with the fixed list of steps; no stored value.' ),
 			'AB_MCP_Copy_Board::read'              => array( 1, 'board(): the state of the sharing of this copy for its production site (R1), and its restore points (R3a), values alone; nothing of it is compared or hashed here.' ),
@@ -696,7 +717,7 @@ final class SyncSafeCallsTest extends TestCase {
 		),
 		// Which content types of other plugins go like a page.
 		'class-sync-types.php' => array(
-			'get_taxonomy'          => array( 1, 'taxonomy(): the types a taxonomy is registered for in this request, no stored value.' ),
+			'get_taxonomy'          => array( 1, 'types_of(): the types a taxonomy is registered for in this request, no stored value.' ),
 			'is_post_type_viewable' => array( 1, 'of(): whether a type has a page visitors can open; the types registered in this request, no stored value.' ),
 			'plugin_basename'       => array( 1, 'caller(): the folder of the plugin whose file registers a type; a path of this request, no stored value.' ),
 		),

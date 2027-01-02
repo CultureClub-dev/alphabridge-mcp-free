@@ -918,7 +918,7 @@ e('trash-menu-item-is-no-child', 'children(): an item of a menu is no page under
   "NOT IN ( 'attachment', 'revision', 'nav_menu_item' )",
   "NOT IN ( 'attachment', 'revision' )", 'rem', 'testPagesUnderAPageGoBeforeItAndComeBackAfterIt')
 e('trash-stays-under-the-lock', 'boundary_out(): what holds a page is asked again under the lock of the step', EN,
-  "\t\t$stays = $trash ? AB_MCP_Sync_Out::stays( $live_id ) : (",
+  "\t\t$stays = $trash ? AB_MCP_Sync_Out::stays( $live_id, true, (string) ( $item['identity']['theme'] ?? '' ) ) : (",
   "\t\t$stays = $trash ? null : (", 'rem', 'testAPageHeldUnderTheLockHoldsThePagesAboveItAndTheRunGoesOn')
 e('trash-read-back', 'trashed(): the step is done only where the post reads back with the status trash', EN,
   "\t\tif ( is_array( $now ) && 'trash' === $now['row']['post_status'] ) {",

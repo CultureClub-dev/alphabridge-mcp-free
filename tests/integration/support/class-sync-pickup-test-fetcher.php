@@ -76,7 +76,7 @@ final class SyncPickupTestFetcher {
 				'as'      => 'r',
 				'query'   => $query,
 				'headers' => array( 'X-AlphaBridge-Order-Secret' => (string) ( $args['headers']['X-AlphaBridge-Order-Secret'] ?? '' ) )
-					+ ( $this->accepts ? array_intersect_key( $args['headers'] ?? array(), array( 'X-AlphaBridge-Order-Accepts' => 1, 'X-AlphaBridge-Order-Widgets' => 1, 'X-AlphaBridge-Order-Header-Rows' => 1, 'X-AlphaBridge-Order-Forms' => 1 ) ) : array() ),
+					+ ( $this->accepts ? array_intersect_key( $args['headers'] ?? array(), array( 'X-AlphaBridge-Order-Accepts' => 1, 'X-AlphaBridge-Order-Widgets' => 1, 'X-AlphaBridge-Order-Header-Rows' => 1, 'X-AlphaBridge-Order-Forms' => 1, 'X-AlphaBridge-Order-Translations' => 1 ) ) : array() ),
 				'ask'     => true,
 			),
 			$this->over

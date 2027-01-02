@@ -440,8 +440,11 @@ final class SyncWritersTest extends TestCase {
 				array( 'class-sync-out.php', 'users', '$post->post_type' ),
 				// What of this site shows a menu, asked of its writer before it is taken out.
 				array( 'class-sync-out.php', 'menu_shown', "'nav_menu'" ),
+				// Whether anything writes the type of an entry taken out of the trash: where its plugin is off, its rows say whether it is as before.
+				array( 'class-sync-out.php', 'returned', "\$now['row']['post_type']" ),
 				// Whether this site writes the type of a post whose pair may name one made anew.
 				array( 'class-sync-pickup.php', 'renews', '$subtype' ),
+				array( 'class-sync-post-writer.php', 'lets_back', '$type' ),
 				array( 'class-sync-push.php', 'plan', "\$item['subtype']" ),
 				array( 'class-sync-push.php', 'verdict', "(string)(\$entry['subtype']??'')" ),
 				array( 'class-sync-push.php', 'font_out', "(string)\$entry['subtype']" ),
@@ -451,11 +454,15 @@ final class SyncWritersTest extends TestCase {
 				// What a takeover of the choice writes, before the click (P2a of «Paaren»).
 				array( 'class-sync-push.php', 'effect', "(string)\$item['subtype']" ),
 				array( 'class-sync-single.php', 'written', '(string)$subtype' ),
+				// Whether this site writes translations of TranslatePress, for the header of an order (registered whole).
+				array( 'class-sync-translations.php', 'taken_here', "''" ),
 				// Whether an entry of a type of its own goes here.
 				array( 'class-sync-types.php', 'goes', '$type' ),
+				// What the writer of such a type does beside writing over an entry.
+				array( 'class-sync-types.php', 'can', '$type' ),
 			),
 			$calls,
-			'the twenty-eight calls, each in its function with the subtype it asks' . $hint
+			'the thirty calls, each in its function with the subtype it asks' . $hint
 		);
 		$substitute = array_values( array_filter( $calls, static fn( array $call ): bool => false !== strpos( $call[2], '??' ) || 0 === strpos( $call[2], 'self::subtype_in(' ) ) );
 		self::assertSame( array( 'writer_of', 'check_item', 'planned_parents', 'verdict' ), array_column( $substitute, 1 ), 'four calls give a substitute for a missing subtype' . $hint );

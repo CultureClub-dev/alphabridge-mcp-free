@@ -30,6 +30,7 @@ require_once __DIR__ . '/class-sync-kind.php';
 require_once __DIR__ . '/class-sync-exclusions.php';
 require_once __DIR__ . '/class-sync-said.php';
 require_once __DIR__ . '/class-sync-plugin-settings.php';
+require_once __DIR__ . '/class-sync-translations.php';
 
 /**
  * Class AB_MCP_Sync_Kinds
@@ -166,6 +167,9 @@ final class AB_MCP_Sync_Kinds {
 
 		// The settings of a plugin the table AB_MCP_Sync_Plugin_Settings names: fields of rows the option kind lists as rows of a plugin.
 		'plugin_settings:*'             => array( 'kind' => 'plugin_settings', 'art' => 'A8' ),
+
+		// What a person translated by hand with TranslatePress, in a table of that plugin (AB_MCP_Sync_Translations).
+		'translations:*'                => array( 'kind' => 'translations', 'art' => 'A8' ),
 
 		// The keys of theme_mods_<stylesheet> (decisions 24 and 25).
 		'theme_mod:nav_menu_locations'  => array( 'kind' => 'menu', 'art' => 'A5' ),
@@ -808,6 +812,9 @@ final class AB_MCP_Sync_Kinds {
 	 * @return array The answer of answer().
 	 */
 	public static function taxonomy( $taxonomy ) {
+		if ( ! isset( self::OWNERSHIP[ 'taxonomy:' . $taxonomy ] ) && AB_MCP_Sync_Types::terms( $taxonomy ) ) {
+			return array( 'key' => 'taxonomy:' . $taxonomy ) + self::answer( 'taxonomy:category', 'taxonomy:*' );
+		}
 		return self::answer( 'taxonomy:' . $taxonomy, 'taxonomy:*' );
 	}
 
@@ -856,6 +863,14 @@ final class AB_MCP_Sync_Kinds {
 	 */
 	public static function plugin_settings( $ref ) {
 		return self::answer( 'plugin_settings:' . $ref, 'plugin_settings:*' );
+	}
+
+	/**
+	 * @param string $ref Ref of a bundle of translations (AB_MCP_Sync_Translations).
+	 * @return array The answer of answer().
+	 */
+	public static function translations( $ref ) {
+		return self::answer( 'translations:' . $ref, 'translations:*' );
 	}
 
 	/**

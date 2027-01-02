@@ -7,7 +7,7 @@
          failOnWarning="true"
          failOnRisky="true"
          beStrictAboutOutputDuringTests="true">
-    <!-- Four suites, one CI job each, click four on each release of
+    <!-- Four suites, one CI job each, click five on each release of
          WordPress (.github/workflows/ci.yml,
          job integration, matrix suite). First cut in main run 44671051881 at
          5227398. Cut again by the time of each class in main run

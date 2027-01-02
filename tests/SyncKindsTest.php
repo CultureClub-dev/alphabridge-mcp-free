@@ -123,6 +123,7 @@ final class SyncKindsTest extends TestCase {
 		'custom_css'  => array( 'post_type:custom_css', 'theme_mod:custom_css_post_id' ),
 		'option'      => array( 'option:*', 'theme_mod:custom_logo' ),
 		'plugin_settings' => array( 'plugin_settings:*' ),
+		'translations' => array( 'translations:*' ),
 		// Z8b branch 5: the engine of the files of a plugin and of a theme
 		// (the kind of the code, which Pro holds, with its test).
 		'code'        => array( 'part:plugin:files', 'part:theme:files' ),
@@ -205,6 +206,8 @@ final class SyncKindsTest extends TestCase {
 			'option:*'                       => array( 'option', 'blogname', 'z8', 'option', null ),
 			// Settings of a plugin.
 			'plugin_settings:*'              => array( 'plugin_settings', 'wordpress-seo', 'z8', 'plugin_settings', null ),
+			// Translations a person made with TranslatePress.
+			'translations:*'                 => array( 'translations', 'translatepress-multilingual/de_DE/en_US/a', 'z8', 'translations', null ),
 			// Theme mods.
 			'theme_mod:nav_menu_locations'   => array( 'theme_mod', 'nav_menu_locations', 'z8', 'menu', null ),
 			'theme_mod:custom_css_post_id'   => array( 'theme_mod', 'custom_css_post_id', 'z8', 'custom_css', null ),

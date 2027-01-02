@@ -61,6 +61,9 @@ final class SyncGoneTest extends TestCase {
 			public $there = array();
 			/** @var array<int,array> The terms that are there, by number: taxonomy, term_taxonomy_id. */
 			public $named = array();
+			public $postmeta = 'wp_postmeta';
+			/** @var array<int,string[]>|null The names of the fields of a post; null where they do not read. */
+			public $fields = array();
 			/** @var array<int,int> The menu of an item. */
 			public $menus = array();
 			/** @var array<int,string> The language of a post, as Polylang keeps it. */
@@ -85,6 +88,12 @@ final class SyncGoneTest extends TestCase {
 					$rows                    = array_map( static fn( array $row ): array => array_merge( $row, array( 'term_taxonomy_id' => $ttid ) ), $rows );
 				} elseif ( str_starts_with( $query, 'SELECT term_id AS id FROM wp_term_taxonomy WHERE term_id IN (' ) ) {
 					$rows = array_map( static fn( int $id ): array => array( 'id' => (string) $id ), array_keys( array_intersect_key( $this->named, array_flip( $args[0] ) ) ) );
+				} elseif ( str_contains( $query, 'FROM wp_postmeta WHERE post_id = %d' ) ) {
+					if ( null === $this->fields ) {
+						$this->last_error = 'gone away';
+						return false;
+					}
+					$rows = array_map( static fn( string $key ): array => array( 'meta_id' => '1', 'meta_key' => $key, 'meta_value' => 'x' ), $this->fields[ $args[0] ] ?? array() );
 				} elseif ( str_contains( $query, 'FROM information_schema.TABLES' ) ) {
 					$rows = array();
 				} elseif ( str_starts_with( $query, 'SELECT ID AS id, post_type, post_status FROM wp_posts WHERE ID IN (' ) ) {
@@ -156,6 +165,34 @@ final class SyncGoneTest extends TestCase {
 		self::deleted( 21, 'trash', 'product' );
 		self::deleted( 22, 'trash', 'attachment', self::AT, false );
 		self::assertSame( $was, self::row() );
+	}
+
+	/**
+	 * Prüft: an entry of a type of its own deleted out of the trash is noted with
+	 * the plugin of its type, and its line names it as the one that lay there
+	 * does. The note of one a visitor sent in says none, so that it is never the
+	 * one of the live site. One whose fields do not read or whose plugin is off has
+	 * no note.
+	 * Sonst: the live site cannot tell what a visitor wrote, or what another plugin
+	 * shows, from what the person made.
+	 */
+	public function testAnEntryOfATypeOfItsOwnIsNotedWithItsPluginAndOneAVisitorSentInWithNone(): void {
+		$seen = new \ReflectionProperty( \AB_MCP_Sync_Types::class, 'seen' );
+		$seen->setValue( null, array( 'type' => array( 'wpm-testimonial' => array( 'strong-testimonials' ) ) ) );
+		$GLOBALS['ab_test_viewable'] = array( 'wpm-testimonial' );
+		$GLOBALS['wpdb']->fields     = array( 7 => array( 'client_name' ), 8 => array( 'client_name', 'submit_date' ) );
+		self::deleted( 7, 'trash', 'wpm-testimonial' );
+		self::deleted( 8, 'trash', 'wpm-testimonial' );
+		$GLOBALS['wpdb']->fields = null;
+		self::deleted( 9, 'trash', 'wpm-testimonial' );
+		$GLOBALS['wpdb']->fields = array();
+		self::assertSame( array( 7, 8 ), self::noted() );
+		$lines = AB_MCP_Sync_Gone::lines( array(), null, null, true );
+		self::assertSame( array( 'strong-testimonials', '' ), array( $lines[0]['identity']['theme'], $lines[1]['identity']['theme'] ) );
+		self::assertSame( array( 'post_type' => 'wpm-testimonial', 'post_name' => '7 __trashed', 'theme' => 'strong-testimonials', 'language' => '' ), array_replace( array_flip( array( 'post_type', 'post_name', 'theme', 'language' ) ), $lines[0]['identity'] ) );
+		$seen->setValue( null, array() );
+		self::deleted( 10, 'trash', 'wpm-testimonial' );
+		self::assertSame( array( 7, 8 ), self::noted() );
 	}
 
 	/**

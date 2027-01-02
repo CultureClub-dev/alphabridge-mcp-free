@@ -95,6 +95,7 @@ final class StoreClockAndReadersTest extends TestCase {
 		'includes/sync/class-sync-engine.php'       => array(
 			'AB_MCP_Sync_Engine::now'        => 'the budget of work of one call (self::$work: when a call stops writing, checking or verifying and the seconds its answer names to wait), with its seam $clock for tests; measured within one call, never stored or read by a later call',
 			'AB_MCP_Sync_Engine::asked_again' => 'whether the same deadline holds a second request after PAUSE (run_verify()); never stored',
+			'AB_MCP_Sync_Engine::broken' => 'whether the deadline Pro gives it holds a second request after PAUSE (a swap of running code); never stored',
 			'AB_MCP_Sync_Engine::run_verify' => 'the deadline of the PHP probe of the verify (AB_MCP_Php_Probe::run(), until) from the time left of the same call; never stored',
 		),
 		'includes/sync/class-sync-file-manifest.php' => array(

@@ -13827,10 +13827,10 @@ msgid "Undo puts files, plugins and the theme back and brings deleted pages and 
 msgstr "„Rückgängig“ setzt Dateien, Plugins und das Theme zurück und holt gelöschte Seiten und Beiträge aus dem Papierkorb zurück. Manches Neue kann bleiben, etwa ein neuer Menüeintrag oder Einstellungen, die ein Plugin beim Einschalten angelegt hat."
 
 #, php-format
-msgid "%d thing you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there."
-msgid_plural "%d things you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there."
-msgstr[0] "%d Ding, das Sie auf der Kopie gelöscht haben, wird auch auf der Live-Website gelöscht. Seiten und Beiträge kommen dort in den Papierkorb."
-msgstr[1] "%d Dinge, die Sie auf der Kopie gelöscht haben, werden auch auf der Live-Website gelöscht. Seiten und Beiträge kommen dort in den Papierkorb."
+msgid "%d thing you deleted on the copy will also be deleted on the live site. Pages, posts and other entries go to the trash there."
+msgid_plural "%d things you deleted on the copy will also be deleted on the live site. Pages, posts and other entries go to the trash there."
+msgstr[0] "%d Ding, das Sie auf der Kopie gelöscht haben, wird auch auf der Live-Website gelöscht. Seiten, Beiträge und andere Einträge kommen dort in den Papierkorb."
+msgstr[1] "%d Dinge, die Sie auf der Kopie gelöscht haben, werden auch auf der Live-Website gelöscht. Seiten, Beiträge und andere Einträge kommen dort in den Papierkorb."
 
 #, php-format
 msgid "%d thing you deleted on the copy stays on the live site. The list below says why."
@@ -14296,6 +14296,36 @@ msgstr "Das Objekt hat auf der Staging-Website eine andere Sprache als auf diese
 msgid "Translations made with TranslatePress stay on the copy. On the translated pages of the live site, a new or changed text can therefore appear in its original language, or translated differently than on the copy, until you translate it there."
 msgstr "Übersetzungen aus TranslatePress bleiben auf der Kopie. Auf den übersetzten Seiten der Live-Website kann ein neuer oder geänderter Text darum in der Originalsprache stehen oder anders übersetzt sein als auf der Kopie, bis Sie ihn dort übersetzen."
 
+#, php-format
+msgid "%1$d translation (%2$s)"
+msgid_plural "%1$d translations (%2$s)"
+msgstr[0] "%1$d Übersetzung (%2$s)"
+msgstr[1] "%1$d Übersetzungen (%2$s)"
+
+msgid "A translation applies on every page of the live site that shows the same text, and replaces the previous one there."
+msgstr "Eine Übersetzung gilt auf jeder Seite der Live-Website, auf der derselbe Text steht, und ersetzt dort die bisherige."
+
+#, php-format
+msgid "%1$d translation (%2$s) stays on the copy, because the live site has a different one for the same text, or none."
+msgid_plural "%1$d translations (%2$s) stay on the copy, because the live site has different ones for the same texts, or none."
+msgstr[0] "%1$d Übersetzung (%2$s) bleibt auf der Kopie, weil die Live-Website für denselben Text eine andere oder keine hat."
+msgstr[1] "%1$d Übersetzungen (%2$s) bleiben auf der Kopie, weil die Live-Website für dieselben Texte andere oder keine hat."
+
+#, php-format
+msgid "%1$d translation (%2$s) stays on the copy, because the live site has a different one for the same text, or none: %3$s."
+msgid_plural "%1$d translations (%2$s) stay on the copy, because the live site has different ones for the same texts, or none: %3$s."
+msgstr[0] "%1$d Übersetzung (%2$s) bleibt auf der Kopie, weil die Live-Website für denselben Text eine andere oder keine hat: %3$s."
+msgstr[1] "%1$d Übersetzungen (%2$s) bleiben auf der Kopie, weil die Live-Website für dieselben Texte andere oder keine hat: %3$s."
+
+msgid "Some translations stay on the copy: machine translations, those with a link, an image or formatting, and those in a language the live site does not have. On the translated pages of the live site, such a text can therefore appear in its original language, or translated differently than on the copy, until you translate it there."
+msgstr "Ein Teil der Übersetzungen bleibt auf der Kopie: maschinelle, solche mit einem Link, einem Bild oder Formatierung und solche in einer Sprache, die die Live-Website nicht hat. Auf den übersetzten Seiten der Live-Website kann ein solcher Text darum in der Originalsprache stehen oder anders übersetzt sein als auf der Kopie, bis Sie ihn dort übersetzen."
+
+msgid "Open the translation editor on the live site"
+msgstr "Übersetzungseditor der Live-Website öffnen"
+
+msgid "Use the translations from the copy"
+msgstr "Übersetzungen der Kopie nehmen"
+
 msgid "What blocked lists as changed_since was changed after the change you are undoing, and it was left as it is: restoring it would throw that newer work away. Tell the person what was changed since and ask whether the older version should replace it. Call wp_undo again with force=true only after the person has said yes."
 msgstr "Was blocked mit changed_since aufführt, wurde nach der Änderung geändert, die jetzt rückgängig gemacht werden soll, und blieb, wie es ist: Die Wiederherstellung würde diese neuere Arbeit verwerfen. Der Person sagen, was seither geändert wurde, und sie fragen, ob die ältere Fassung es ersetzen soll. wp_undo erst dann mit force=true erneut aufrufen, wenn die Person Ja gesagt hat."
 
@@ -14330,6 +14360,13 @@ msgstr "Der Stand ließ sich gerade nicht lesen; denselben Aufruf noch einmal ve
 
 msgid "The term could not be read from the database just now, so nothing was changed. Try again."
 msgstr "Der Begriff ließ sich gerade nicht aus der Datenbank lesen, darum wurde nichts geändert. Bitte erneut versuchen."
+
+msgid "With the new version, the live site showed an error, so AlphaBridge put the previous version back at once. Check on the copy whether it needs an update or another plugin first, then click “Put this state live” again."
+msgstr "Mit der neuen Version zeigte die Live-Website einen Fehler, darum hat AlphaBridge sofort die vorherige zurückgelegt. Sehen Sie auf der Kopie nach, ob es zuerst ein Update oder ein anderes Plugin braucht, und klicken Sie dann nochmals auf „Diesen Stand live stellen“."
+
+#, php-format
+msgid "It needs the plugin “%s”, which stays on the copy. It can only go live once that one is live."
+msgstr "Es braucht das Plugin „%s“, das auf der Kopie bleibt. Es kann erst live gehen, wenn dieses live ist."
 
 msgid "This is a code snippet of a snippet plugin: the site runs its content, so the content tools do not change it. The person can change it on the page of the snippet plugin in wp-admin."
 msgstr "Das ist ein Code-Snippet eines Snippet-Plugins: Die Website führt seinen Inhalt aus, darum ändern die Werkzeuge für Inhalte es nicht. Die Person kann es auf der Seite des Snippet-Plugins in wp-admin ändern."

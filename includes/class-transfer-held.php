@@ -111,6 +111,13 @@ final class AB_MCP_Transfer_Held {
 	 */
 	const VERSION = 'theme_mod:version';
 
+	/**
+	 * The code of a swap of running code that ended a page of the site in an
+	 * error, so that its old version went back at once (code of the result of
+	 * its step, written by Pro): the step failed, and the run went on.
+	 */
+	const BROKE = 'code:broke';
+
 	/** The lock of a setting of a theme the theme does not offer here, for any other reason. Of the entrance as well. */
 	const UNOFFERED = 'theme_mod:unoffered';
 
@@ -189,7 +196,8 @@ final class AB_MCP_Transfer_Held {
 	 * @return array{is:string,fatal:bool,down?:bool,unsure:bool} is; fatal, whether a new
 	 *               fatal error is among its findings, whatever is; down, only
 	 *               where a page that answered before the run ends in an error after
-	 *               it (AB_MCP_Sync_Engine::goes_down()), whatever is; unsure,
+	 *               it (AB_MCP_Sync_Engine::goes_down()), or ended in one still
+	 *               once a swap was taken back (down of its step), whatever is; unsure,
 	 *               whether the check did not run whole (ordinary new lines of
 	 *               the log are read, so they alone say nothing of that), also
 	 *               where the run left a draft (draft()) or objects its check
@@ -209,7 +217,10 @@ final class AB_MCP_Transfer_Held {
 		$check = null;
 		$whole = is_array( $steps );
 		$draft = false;
+		$down  = false;
 		foreach ( $whole ? $steps : array() as $step ) {
+			// A swap that broke the site, and the site ends in an error still, its old version back or not.
+			$down  = $down || ( is_array( $step ) && 'write' === ( $step['op'] ?? null ) && ! empty( $step['result']['down'] ) );
 			// A run that left a draft, or what its check before the first write refused, went on over it.
 			$draft = $draft || ( is_array( $step ) && ( self::draft( $step ) > 0 || ( 'check' === ( $step['op'] ?? null ) && ! empty( $step['result']['fell'] ) ) ) );
 			$whole = $whole && is_array( $step ) && ! isset( $step['unread'] ) && 'done' === ( $step['state'] ?? null ) && 'revert' !== ( $step['op'] ?? null );
@@ -228,7 +239,7 @@ final class AB_MCP_Transfer_Held {
 		}
 		$unsure       = array() !== array_diff( $keys, array( 'log_lines' ) );
 		$out['fatal'] = in_array( 'log_fatal', $wrong, true );
-		if ( in_array( true, array_column( array_filter( $found, 'is_array' ), 'down' ), true ) ) {
+		if ( $down || in_array( true, array_column( array_filter( $found, 'is_array' ), 'down' ), true ) ) {
 			$out['down'] = true;
 		}
 		if ( ! $whole || array() === $found || isset( $check['stage'] ) || (int) ( $check['writes'] ?? 0 ) < 1 || (int) ( $check['written'] ?? 0 ) !== (int) $check['writes'] || array() !== array_diff( $wrong, array( 'log_fatal' ) ) ) {

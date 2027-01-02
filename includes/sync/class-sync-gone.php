@@ -31,6 +31,11 @@
  * of the person asks the REST API for this very object (ordered_site()), as of a
  * menu; out of the trash it counts as a page does.
  *
+ * AN ENTRY OF A TYPE OF ITS OWN (AB_MCP_Sync_Types) counts as a page does. Its
+ * note says the plugin of its type, by which the live site knows whether it has
+ * the same one; that of one a visitor sent in says none, so it stays there
+ * (AB_MCP_Sync_Types::received()).
+ *
  * WHAT IS NOTED, by number: the type, the language and the time of the last
  * save in the trash, not of the emptying: a page the person brought back on
  * the live site since stays there when the trash is emptied later; of what has
@@ -112,7 +117,7 @@ final class AB_MCP_Sync_Gone {
 					}
 					return;
 				}
-				$language = AB_MCP_Sync_Out::covers( 'post', $post->post_type ) ? AB_MCP_Sync_Rows::language_now( $id ) : null;
+				$language = AB_MCP_Sync_Out::covers( 'post', $post->post_type ) || '' !== AB_MCP_Sync_Types::of( $post->post_type ) ? AB_MCP_Sync_Rows::language_now( $id ) : null;
 				$name     = null === $language ? null : self::name( $post, $language );
 				if ( null !== $name ) {
 					$now               = 'trash' !== $post->post_status && self::ordered_site( $post );
@@ -128,13 +133,19 @@ final class AB_MCP_Sync_Gone {
 	/**
 	 * What the note of a post tells of its name: of one of the site editor that of
 	 * AB_MCP_Sync_Start::name(), as its line would, of one in the trash by the
-	 * address it had before.
+	 * address it had before; of an entry of a type of its own its plugin, as its
+	 * line has it: none where a visitor sent it in.
 	 *
 	 * @param WP_Post $post     The post.
 	 * @param string  $language Its language, '' for none.
-	 * @return string[]|null None for any other type; null where its theme does not read.
+	 * @return string[]|null None for any other type; null where its theme or its fields do not read.
 	 */
 	private static function name( $post, $language ) {
+		$plugin = AB_MCP_Sync_Types::of( $post->post_type );
+		if ( '' !== $plugin ) {
+			$meta = AB_MCP_Sync_Rows::meta( 'post', (int) $post->ID );
+			return null === $meta ? null : array( AB_MCP_Sync_Types::sent_in( $post->post_type, $meta ) ? '' : $plugin );
+		}
 		if ( ! AB_MCP_Sync_Out::site( 'post', $post->post_type ) ) {
 			return array();
 		}
@@ -473,6 +484,7 @@ final class AB_MCP_Sync_Gone {
 		return (array) self::quietly(
 			static function () use ( $packed, $from, $to, $modified ) {
 				require_once __DIR__ . '/class-sync-db-kinds.php';
+				require_once __DIR__ . '/class-sync-out.php';
 				$out   = array();
 				$order = array_flip( array_map( static fn( $kind ) => $kind->kind(), AB_MCP_Sync_Db_Kinds::all() ) );
 				self::change(
@@ -517,8 +529,9 @@ final class AB_MCP_Sync_Gone {
 					} elseif ( $term ) {
 						$identity = ( '' === $language ? array() : array( 'language' => $language ) ) + array( 'slug' => $ref . ' __trashed', 'taxonomy' => $type );
 					} else {
-						// Of one of the site editor the name it had between the two (AB_MCP_Sync_Start::name_before()).
-						$identity = array( 'language' => $language, 'post_name' => $ref . ( isset( $note[3] ) ? ' ' . $note[3] : '' ) . ' __trashed', 'post_type' => $type, 'theme' => '' );
+						// Of one of the site editor the name it had between the two (AB_MCP_Sync_Start::name_before()); of an entry of a type of its own the plugin, as its line has it.
+						$site     = AB_MCP_Sync_Out::site( 'post', $type );
+						$identity = array( 'language' => $language, 'post_name' => $ref . ( $site && isset( $note[3] ) ? ' ' . $note[3] : '' ) . ' __trashed', 'post_type' => $type, 'theme' => $site ? '' : (string) ( $note[3] ?? '' ) );
 					}
 					$object  = AB_MCP_Sync_Canon::finish( $item ? 'menu_item' : ( $menu ? 'menu' : ( $term ? 'term' : 'post' ) ), $ref, $identity, array( 'row' => array( 'post_status' => 'trash' ) ), AB_MCP_Sync_Canon::acc() );
 					$lines[] = AB_MCP_Sync_Export::line( $object + array( 'status' => 'z8', 'post_status' => 'trash', 'modified' => $at ), $modified );

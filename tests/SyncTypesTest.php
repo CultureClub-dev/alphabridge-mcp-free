@@ -16,12 +16,17 @@ namespace AlphaBridge\Tests;
 use AB_MCP_Sync_Canon;
 use AB_MCP_Sync_Decision;
 use AB_MCP_Sync_Exclusions;
+use AB_MCP_Sync_Forms;
 use AB_MCP_Sync_Kinds;
+use AB_MCP_Sync_Post_Writer;
+use AB_MCP_Sync_Start;
 use AB_MCP_Sync_Types;
+use AB_MCP_Sync_Writers;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 
+require_once __DIR__ . '/answer-way-stubs.php';
 require_once dirname( __DIR__ ) . '/includes/sync/class-sync-kinds.php';
 
 final class SyncTypesTest extends TestCase {
@@ -32,7 +37,7 @@ final class SyncTypesTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
-		unset( $GLOBALS['ab_test_viewable'] );
+		unset( $GLOBALS['ab_test_viewable'], $GLOBALS['ab_test_way']['taxonomies'] );
 		AB_MCP_Sync_Types::$answers     = false;
 		AB_MCP_Sync_Exclusions::$forms = true;
 		self::seen( array() );
@@ -40,8 +45,8 @@ final class SyncTypesTest extends TestCase {
 	}
 
 	/** Who registered which type: its name and the folder of the plugin for each time. */
-	private static function seen( array $types ): void {
-		( new ReflectionProperty( AB_MCP_Sync_Types::class, 'seen' ) )->setValue( null, array( 'type' => $types ) );
+	private static function seen( array $types, array $taxonomies = array() ): void {
+		( new ReflectionProperty( AB_MCP_Sync_Types::class, 'seen' ) )->setValue( null, array( 'type' => $types, 'taxonomy' => $taxonomies ) );
 		$GLOBALS['ab_test_viewable'] = array_keys( $types );
 	}
 
@@ -101,7 +106,8 @@ final class SyncTypesTest extends TestCase {
 	 * Prüft: a line of the copy keeps its state where the type goes here as of
 	 * the same plugin; of another plugin, or where it does not go here, it has
 	 * the lock of every other type, once, and the name this site gives it. A
-	 * page and a category are left as they are.
+	 * page and a category of posts are left as they are; a term of a taxonomy of
+	 * this kind goes only with the plugin that has it here (categories()).
 	 * Sonst: the fields of one plugin lie under the type of another.
 	 */
 	public function testALineOfTheCopyGoesOnlyWithTheSamePlugin(): void {
@@ -113,9 +119,38 @@ final class SyncTypesTest extends TestCase {
 		self::assertSame( $line( 'portfolio', 'portfolio-post-type', array( $lock ) ), AB_MCP_Sync_Types::received( $line( 'portfolio', 'visual-portfolio' ) ) );
 		self::assertSame( $line( 'referenz', '', array( $lock ) ), AB_MCP_Sync_Types::received( $line( 'referenz', 'custom-post-type-ui' ) ) );
 		self::assertSame( $line( 'inserat', '', array( $lock ) ), AB_MCP_Sync_Types::received( $line( 'inserat', '', array( $lock ) ) ) );
-		foreach ( array( $line( 'page', '' ), array( 'kind' => 'term', 'identity' => array( 'taxonomy' => 'branche' ) ) ) as $other ) {
+		foreach ( array( $line( 'page', '' ), array( 'kind' => 'term', 'identity' => array( 'taxonomy' => 'category' ) ) ) as $other ) {
 			self::assertSame( $other, AB_MCP_Sync_Types::received( $other ) );
 		}
+	}
+
+	/** Lines of terms of the copy, each with its taxonomy, the plugin it says and its locks, and whether it goes here. */
+	public static function categories(): array {
+		return array(
+			'of the plugin that has it here'  => array( 'portfolio_category', 'portfolio-post-type', array(), true ),
+			'of another plugin'               => array( 'portfolio_category', 'visual-portfolio', array(), false ),
+			'of a copy that says no plugin'   => array( 'portfolio_category', null, array(), false ),
+			'of a version before, locked'     => array( 'portfolio_category', null, array( 'taxonomy:*' ), false ),
+			'of a taxonomy this site has not' => array( 'branche', 'custom-post-type-ui', array(), false ),
+		);
+	}
+
+	/**
+	 * Prüft: a term of the copy goes where the same plugin has its taxonomy on
+	 * both sites, and has the lock of every other taxonomy otherwise, once.
+	 * Sonst: the category of one plugin is made under the one of another.
+	 */
+	#[DataProvider( 'categories' )]
+	public function testATermOfTheCopyGoesOnlyWithTheSamePlugin( string $taxonomy, ?string $plugin, array $locks, bool $goes ): void {
+		$GLOBALS['ab_test_way']['taxonomies'] = array( 'portfolio_category' => (object) array( 'object_type' => array( 'portfolio' ) ) );
+		self::seen( array( 'portfolio' => array( 'portfolio-post-type' ) ), array( 'portfolio_category' => array( 'portfolio-post-type' ) ) );
+		$lock = AB_MCP_Sync_Types::lock( 'taxonomy:*' ) + array( 'at' => 'type' );
+		$line = array( 'kind' => 'term', 'identity' => array( 'slug' => 'holz', 'taxonomy' => $taxonomy ) + ( null === $plugin ? array() : array( 'theme' => $plugin ) ), 'locks' => array() === $locks ? array() : array( $lock ) );
+		self::assertSame( array( 'locks' => $goes ? array() : array( $lock ) ) + $line, array( 'locks' => AB_MCP_Sync_Types::received( $line )['locks'] ) + $line );
+		self::assertSame( array( 'portfolio_category' === $taxonomy ? array( 'taxonomy:portfolio_category', 'term' ) : array( 'taxonomy:*', null ), 'taxonomy:category' ), array( array_values( array_intersect_key( AB_MCP_Sync_Kinds::taxonomy( $taxonomy ), array( 'key' => true, 'kind' => true ) ) ), AB_MCP_Sync_Kinds::taxonomy( 'category' )['key'] ) );
+		// This site by itself: no writer says that it writes them.
+		AB_MCP_Sync_Types::$answers = false;
+		self::assertNull( AB_MCP_Sync_Kinds::taxonomy( $taxonomy )['kind'] );
 	}
 
 	/**
@@ -151,6 +186,128 @@ final class SyncTypesTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: a new entry goes where the writer registered for its type says that
+	 * it makes one. The one of a version before, which only writes over an entry
+	 * both sites have, does not say so, and with it the new one keeps the lock of
+	 * every other type, while an entry with a pair goes. A new page is asked
+	 * nothing of it.
+	 * Sonst: an older AlphaBridge Pro makes entries «Undo» cannot take away.
+	 */
+	public function testANewEntryGoesOnlyWithAWriterThatSaysItMakesOne(): void {
+		require_once dirname( __DIR__ ) . '/includes/sync/class-sync-engine.php';
+		require_once dirname( __DIR__ ) . '/includes/sync/class-sync-decision.php';
+		AB_MCP_Sync_Types::$answers = false;
+		self::seen( array( 'portfolio' => array( 'portfolio-post-type' ) ) );
+		$all    = new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' );
+		$kept   = $all->getValue();
+		$before = new class() extends AB_MCP_Sync_Post_Writer {};
+		$now    = new class() extends AB_MCP_Sync_Post_Writer {
+			const CAN = array( 'new' );
+		};
+		$line   = static fn( string $type ): array => array( 'kind' => 'post', 'ref' => '7', 'identity' => array( 'post_type' => $type, 'post_name' => 'neu', 'theme' => '' ), 'post_status' => 'publish', 'complete' => true, 'canon' => AB_MCP_Sync_Canon::VERSION, 'hash' => str_repeat( 'a', 64 ), 'refs' => array() );
+		$locks  = static fn( string $type ): array => array_column( AB_MCP_Sync_Decision::report( array( $line( $type ) ), array(), array(), static fn(): bool => true )['entries'][0]['locks'] ?? array(), 'key' );
+		try {
+			foreach ( array( array( get_class( $before ), false ), array( get_class( $now ), true ) ) as list( $writer, $makes ) ) {
+				$all->setValue( null, array( 'post' => array( 'portfolio' => $writer ) + $kept['post'] ) + $kept );
+				self::assertSame( array( true, $makes, false, false ), array( AB_MCP_Sync_Types::goes( 'portfolio' ), AB_MCP_Sync_Types::can( 'portfolio', 'new' ), AB_MCP_Sync_Types::can( 'portfolio', 'other' ), AB_MCP_Sync_Types::can( 'page', 'new' ) ) );
+				self::assertSame( array( $makes ? array() : array( 'post_type:*' ), array() ), array( $locks( 'portfolio' ), $locks( 'page' ) ) );
+			}
+		} finally {
+			$all->setValue( null, $kept );
+		}
+	}
+
+	/**
+	 * Prüft: an entry in the trash of the copy and unchanged here goes into the
+	 * trash where the writer of its type says that it lays one there. It stays
+	 * with the writer of a version before, and where the line of either site has
+	 * the lock of every other type: a visitor sent it in, or another plugin has the
+	 * type there. A page goes with any writer, and with a lock of another kind.
+	 * Sonst: a click takes what a visitor wrote, or what another plugin shows, off
+	 * the live site.
+	 */
+	public function testADeletedEntryGoesOnlyWithAWriterThatSaysSoAndNeverALockedOne(): void {
+		require_once dirname( __DIR__ ) . '/includes/sync/class-sync-engine.php';
+		require_once dirname( __DIR__ ) . '/includes/sync/class-sync-decision.php';
+		AB_MCP_Sync_Types::$answers = false;
+		self::seen( array( 'portfolio' => array( 'portfolio-post-type' ) ) );
+		$all    = new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' );
+		$kept   = $all->getValue();
+		$before = new class() extends AB_MCP_Sync_Post_Writer {
+			const CAN = array( 'new' );
+		};
+		$now    = new class() extends AB_MCP_Sync_Post_Writer {
+			const CAN = array( 'new', 'trash' );
+		};
+		$takes  = new class() {
+			public static function takes( $kind, $subtype ) {
+				return 'post' === $kind && in_array( $subtype, array( 'post', 'page' ), true );
+			}
+			public static function take_out( $live_id ) {
+				throw new \LogicException( 'A report takes nothing out.' );
+			}
+		};
+		$line   = static fn( string $type, string $ref, string $status, array $locks ): array => array( 'kind' => 'post', 'ref' => $ref, 'identity' => array( 'post_type' => $type, 'post_name' => 'haus', 'theme' => 'page' === $type ? '' : 'portfolio-post-type' ), 'post_status' => $status, 'complete' => true, 'canon' => AB_MCP_Sync_Canon::VERSION, 'hash' => str_repeat( 'a', 64 ), 'refs' => array(), 'locks' => array_map( static fn( string $key ): array => array( 'key' => $key, 'stage' => 'Z8', 'reason' => 'r' ), $locks ) );
+		$pair   = static fn(): array => array( 'id' => 1, 'source_id' => str_repeat( 'a', 32 ), 'kind' => 'post', 'live_ref' => '70', 'staging_ref' => '7', 'state' => 'active', 'override' => null, 'canon' => AB_MCP_Sync_Canon::VERSION, 'base_live' => str_repeat( 'a', 64 ), 'base_staging' => str_repeat( 'b', 64 ), 'base_extra' => null, 'base_time' => 1, 'base_origin' => 'clone', 'last_run' => null, 'updated' => 1 );
+		$action = static fn( string $type, array $there = array(), array $here = array() ): string => AB_MCP_Sync_Decision::report( array( $line( $type, '7', 'trash', $there ) ), array( $line( $type, '70', 'publish', $here ) ), array( $pair() ), static fn(): bool => true )['entries'][0]['action'];
+		\AB_MCP_Sync_Out::admit( get_class( $takes ) );
+		try {
+			foreach ( array( array( get_class( $before ), 'locked' ), array( get_class( $now ), 'remove' ) ) as list( $writer, $does ) ) {
+				$all->setValue( null, array( 'post' => array( 'portfolio' => $writer ) + $kept['post'] ) + $kept );
+				self::assertSame( array( $does, 'locked', 'locked', 'remove', 'remove' ), array( $action( 'portfolio' ), $action( 'portfolio', array( 'post_type:*' ) ), $action( 'portfolio', array(), array( 'post_type:*' ) ), $action( 'page' ), $action( 'page', array( 'post:other' ), array( 'post:other' ) ) ) );
+				self::assertSame( 'remove' === $does, AB_MCP_Sync_Start::content( 'post', 'portfolio' ), 'What the page says of one removed on the copy follows it.' );
+			}
+		} finally {
+			\AB_MCP_Sync_Out::admit( null );
+			$all->setValue( null, $kept );
+		}
+	}
+
+	/**
+	 * Prüft: where nothing writes a type of its own any more, the way back still
+	 * takes an entry out of the trash a step laid there, by the writer of pages. A
+	 * change of such an entry waits for its writer, and so does a template in the
+	 * trash, as before.
+	 * Sonst: what a click laid into the trash stays there once the plugin of its
+	 * type or the licence is gone.
+	 */
+	public function testAnEntryComesOutOfTheTrashWithoutAWriterOfItsType(): void {
+		require_once dirname( __DIR__ ) . '/includes/sync/class-sync-engine.php';
+		$writer = static fn( string $type, array $more ): ?string => \AB_MCP_Sync_Engine::writer_of( array( 'object' => array( 'kind' => 'post', 'identity' => array( 'post_type' => $type ) ) + $more ) );
+		$trash  = array( 'trash' => true );
+		self::assertSame( array( AB_MCP_Sync_Post_Writer::class, null, null, AB_MCP_Sync_Post_Writer::class ), array( $writer( 'portfolio', $trash ), $writer( 'portfolio', array() ), $writer( 'wp_template', $trash ), $writer( 'page', array() ) ) );
+	}
+
+	/**
+	 * Prüft: without a state of the copy, a page of this site that has the
+	 * number and the name of an entry of the copy no pair names is that entry,
+	 * turned into another type there: it gets the lock. One of another name is
+	 * another one, as are two without a name, one with a pair is asked elsewhere,
+	 * and a post turned into a page goes as before.
+	 * Sonst: the live site has both, the page and the entry made of it.
+	 */
+	public function testAPageTurnedIntoAnEntryIsNoNewEntry(): void {
+		require_once dirname( __DIR__ ) . '/includes/sync/class-sync-start.php';
+		require_once dirname( __DIR__ ) . '/includes/sync/class-sync-order.php';
+		require_once dirname( __DIR__ ) . '/includes/sync/class-sync-post-writer.php';
+		self::seen( array( 'portfolio' => array( 'portfolio-post-type' ) ) );
+		$line = static fn( string $type, string $name, string $ref = '7' ): array => array( 'kind' => 'post', 'ref' => $ref, 'identity' => array( 'post_type' => $type, 'post_name' => $name ) );
+		$lock = static fn( array $copy, array $live, array $pairs = array() ): bool => isset( AB_MCP_Sync_Start::turned( '', array( $copy ), array( $live ), $pairs )[0]['locks'] );
+		self::assertSame(
+			array( true, true, false, false, false, false, false ),
+			array(
+				$lock( $line( 'portfolio', 'haus' ), $line( 'page', 'haus' ) ),
+				$lock( $line( 'page', 'haus' ), $line( 'portfolio', 'haus' ) ),
+				$lock( $line( 'portfolio', '' ), $line( 'page', '' ) ),
+				$lock( $line( 'portfolio', 'haus' ), $line( 'page', 'anderes' ) ),
+				$lock( $line( 'portfolio', 'haus' ), $line( 'page', 'haus', '8' ) ),
+				$lock( $line( 'page', 'haus' ), $line( 'post', 'haus' ) ),
+				$lock( $line( 'portfolio', 'haus' ), $line( 'page', 'haus' ), array( array( 'kind' => 'post', 'id' => 1, 'staging_ref' => '7', 'live_ref' => '7' ) ) ),
+			)
+		);
+	}
+
+	/**
 	 * Prüft: on a host without the function that says who calls, a plugin
 	 * registers its type and its taxonomy as on any other, and the type stays,
 	 * as its plugin is not known.
@@ -168,5 +325,17 @@ final class SyncTypesTest extends TestCase {
 		$GLOBALS['ab_test_viewable'] = array( 'portfolio' );
 		self::assertSame( array( 'type' => array( 'portfolio' => array( '' ) ), 'taxonomy' => array( 'portfolio_category' => array( '' ) ) ), ( new ReflectionProperty( AB_MCP_Sync_Types::class, 'seen' ) )->getValue() );
 		self::assertSame( array( '', array() ), array( AB_MCP_Sync_Types::of( 'portfolio' ), AB_MCP_Sync_Types::all() ) );
+	}
+
+	/**
+	 * Prüft: a line says the plugin of a category only to a live site that
+	 * announced what it takes; a package an assistant asks for, and a site of an
+	 * older version, are not told.
+	 * Sonst: the live site refuses the whole package for a field it does not know.
+	 */
+	public function testThePluginOfACategoryIsSaidOnlyToASiteThatAnnouncedWhatItTakes(): void {
+		$told = static fn( ?bool $open ): array => AB_MCP_Sync_Forms::for_order( $open, static fn(): array => array( AB_MCP_Sync_Types::$answers, AB_MCP_Sync_Forms::announced() ) );
+		self::assertSame( array( array( true, true ), array( true, false ), array( true, false ) ), array_map( $told, array( true, null, false ) ) );
+		self::assertStringContainsString( 'AB_MCP_Sync_Types::$answers && AB_MCP_Sync_Forms::announced() ?', (string) file_get_contents( dirname( __DIR__ ) . '/includes/sync/class-sync-db-kinds.php' ), 'the line of a term asks both' );
 	}
 }

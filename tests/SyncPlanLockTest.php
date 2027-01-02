@@ -1137,6 +1137,23 @@ final class SyncPlanLockTest extends TestCase {
 	}
 
 	/**
+	 * Prüft: the page caches of the whole site go once where a step laid a post
+	 * into the trash or brought one out: a step of a run, one of a way back that
+	 * took one out again, and one that laid there what the run had made.
+	 * Sonst: after «Undo» a cache shows visitors the page that is gone, and the
+	 * menu that names it.
+	 */
+	public function testEachWayIntoTheTrashAndOutOfItEmptiesThePageCachesOfTheSite(): void {
+		$moved = new \ReflectionMethod( \AB_MCP_Sync_Engine::class, 'trash_in' );
+		$back  = static fn( array $result ): array => array( 'op' => 'revert', 'parts' => array(), 'result' => $result );
+		$write = static fn( array $object ): array => array( 'op' => 'write', 'parts' => array( 'object' => $object, 'backup' => array( 'file' => 'x' ) ), 'result' => array() );
+		self::assertSame(
+			array( true, true, true, false, false ),
+			array_map( static fn( array $step ): bool => $moved->invoke( null, array( $step ) ), array( $write( array( 'trash' => true ) ), $back( array( 'untrashed' => true ) ), $back( array( 'trash' => true ) ), $write( array() ), $back( array( 'message' => '' ) ) ) )
+		);
+	}
+
+	/**
 	 * Prüft: (Codex round 7.1, MITTEL 1; Zweig 7 of the move, the one check
 	 * of the contract of the four hooks) post_write() takes from the hook
 	 * type_post_write() of a subclass what it emptied, a list of strings,

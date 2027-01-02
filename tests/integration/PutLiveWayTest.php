@@ -19,6 +19,7 @@ use AB_MCP_Put_Live_Way;
 use AB_MCP_Sync_Out;
 use AB_MCP_Sync_Pickup;
 use AB_MCP_Transfer;
+use AB_MCP_Transfer_Held;
 use AB_MCP_Transfer_View;
 use PHPUnit\Framework\TestCase;
 
@@ -461,7 +462,10 @@ final class PutLiveWayTest extends TestCase {
 	 * which did not have the way to themselves on the copy; a navigation a
 	 * block without a menu of its own would show the way to the editor there;
 	 * a widget WordPress took out on the copy, that to the widgets there, and
-	 * only where something else of its area waits for it.
+	 * only where something else of its area waits for it. A plugin and a theme
+	 * whose old version went back at once, as the new one broke the live site,
+	 * have the way to the plugins and the themes there, and their sentence comes
+	 * before any other reason they stay for.
 	 */
 	public function testAnImageANavigationAndAWidgetHaveTheirWaysOnTheCopy(): void {
 		self::by( SyncRemoveTest::class, 'a_copy' );
@@ -472,6 +476,22 @@ final class PutLiveWayTest extends TestCase {
 		self::assertSame( array( self::on_the_copy( 9 ) ), $piece( 'post', 'page', array( 'code' => 'x', 'text' => '', 'image' => true ) ) );
 		$stays = static fn( array $one ): array => $part( 'stays_html', array( 'x' => $one + array( 'subtype' => '', 'live' => '0', 'ref' => '12', 'name' => 'x', 'why' => '' ) ), array() );
 		self::assertSame( array( array( 'Open the editor on the copy', PutLiveCopyTest::COPY . '/wp-admin/site-editor.php' ) ), $stays( array( 'kind' => 'post', 'subtype' => 'wp_navigation', 'held' => array( 'lock' => 'post:navigation_fallback', 'facts' => array() ) ) ) );
+		$back = array( 'lock' => AB_MCP_Transfer_Held::BROKE, 'facts' => array() );
+		self::assertSame( array( array( self::COPY, PutLiveCopyTest::COPY . '/wp-admin/plugins.php' ) ), $stays( array( 'kind' => 'plugin', 'ref' => 'acme/acme.php', 'held' => $back ) ) );
+		self::assertSame( array( array( self::COPY, PutLiveCopyTest::COPY . '/wp-admin/themes.php' ) ), $stays( array( 'kind' => 'theme', 'ref' => 'acme', 'why' => 'both', 'held' => $back ) ) );
+		$said = new \ReflectionMethod( AB_MCP_Transfer_View::class, 'stays_text' );
+		foreach ( array( '', 'both', 'differs', 'switch', 'pro' ) as $why ) {
+			self::assertStringStartsWith( 'With the new version, the live site showed an error, so AlphaBridge put the previous version back at once.', $said->invoke( null, 'x', array( 'kind' => 'plugin', 'ref' => 'acme/acme.php', 'live' => '0', 'name' => 'Acme', 'why' => $why, 'held' => $back ), array() ), $why );
+		}
+		// Another plugin that needs it waits for it, and is not sent to the live site.
+		$more = static fn( array $base, string $why = '' ): string => html_entity_decode( AB_MCP_Transfer_View::stays_html( array_map( static fn( array $one ): array => $one + array( 'kind' => 'plugin', 'subtype' => '', 'live' => '0', 'name' => '', 'why' => $why ), array( 'a' => $base + array( 'ref' => 'acme/acme.php' ), 'b' => array( 'ref' => 'acme-more/acme-more.php', 'needs' => array( 'other', 'acme' ) ) ) ), array() ), ENT_QUOTES );
+		self::assertStringContainsString( 'It needs the plugin “acme/acme.php”, which stays on the copy. It can only go live once that one is live.', $more( array( 'held' => $back ) ) );
+		self::assertStringNotContainsString( 'do the same on the live site', $more( array( 'held' => $back ) ) );
+		self::assertStringNotContainsString( 'It needs the plugin', $more( array() ) );
+		foreach ( array( 'both', 'differs', 'gone' ) as $why ) {
+			self::assertStringContainsString( 'It needs the plugin', $more( array( 'held' => $back ), $why ), 'Never the advice to do it on the live site.' );
+		}
+		self::assertStringNotContainsString( 'It needs the plugin', $more( array( 'held' => $back ), 'switch' ), 'Turned off on the copy it does not go live.' );
 		$area = static fn( bool $alone ): array => $stays( array( 'kind' => 'widget_area', 'live' => 'sidebar-1', 'ref' => 'sidebar-1', 'why' => 'struck', 'struck' => array( 'alone' => $alone, 'widgets' => array( 'acme-2' ) ) ) );
 		self::assertSame( array( array( 'Open the widgets on the copy', PutLiveCopyTest::COPY . '/wp-admin/widgets.php' ) ), $area( false ) );
 		self::assertSame( array(), $area( true ) );

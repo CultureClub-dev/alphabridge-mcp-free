@@ -1179,7 +1179,7 @@ function wp_get_post_revisions( $post_id ) {
 }
 
 function get_post_type_object( $type ) {
-	if ( ! in_array( $type, array( 'post', 'page', 'attachment', 'revision' ), true ) ) {
+	if ( ! in_array( $type, array_merge( array( 'post', 'page', 'attachment', 'revision' ), $GLOBALS['ab_test_viewable'] ?? array() ), true ) ) {
 		return null;
 	}
 	return (object) array(

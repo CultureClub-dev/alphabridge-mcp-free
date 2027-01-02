@@ -285,7 +285,7 @@ final class AB_MCP_Transfer_View {
 	const USED = 5;
 
 	/** The reasons of the list «Stayed on the copy» (AB_MCP_Transfer::why_stays(), AB_MCP_Sync_Start::locked()) in the order they stand in. */
-	const REASONS = array( 'draft', 'gone', 'removed', 'out', 'part', 'struck', 'locked', 'password', 'setting', 'switch', 'both', 'differs', 'must_use', 'pro', 'unclear', 'row', '', 'language', 'file', 'protected', 'theme', 'plugin_settings' );
+	const REASONS = array( 'draft', 'gone', 'removed', 'out', 'part', 'struck', 'locked', 'password', 'setting', 'switch', 'both', 'differs', 'must_use', 'pro', 'unclear', 'row', '', 'language', 'file', 'protected', 'theme', 'plugin_settings', 'texts' );
 
 	/** The reasons a page or post deleted on the copy stays on the live site (AB_MCP_Sync_Out::each()), in the order the question names them; then those of a menu item, category or tag, which has no trash. */
 	const OUT = array( 'comments', 'front', 'posts_page', 'under', 'trash', 'changed', 'saved', 'rest', 'used', 'linked', 'default', 'above', 'edited', 'menu_place', 'menu_next', 'menu_items', 'menu_used', 'back', 'held_menu', 'held_link', 'empty', 'removed', 'other' );
@@ -348,6 +348,10 @@ final class AB_MCP_Transfer_View {
 		}
 		if ( 'plugin_settings' === (string) $one['kind'] ) {
 			return self::settings_of( $one['ref'] );
+		}
+		if ( 'translations' === (string) $one['kind'] ) {
+			$of = AB_MCP_Sync_Translations::of( $one['ref'] );
+			return self::translations_of( (int) ( $one['n'] ?? 1 ), null === $of ? (string) $one['ref'] : $of['language'] );
 		}
 		$kind    = (string) $one['kind'];
 		$subtype = (string) $one['subtype'];
@@ -480,6 +484,61 @@ final class AB_MCP_Transfer_View {
 	private static function settings_of( $ref ) {
 		/* translators: %s: the name of a plugin, e.g. Yoast SEO; one change in a list of changes. */
 		return sprintf( _x( 'settings of %s', 'a change on the copy', 'alphabridge-mcp' ), AB_MCP_Sync_Plugin_Settings::name( $ref ) );
+	}
+
+	/**
+	 * What the texts of a language a person translated are called, in the
+	 * question and in the list.
+	 *
+	 * @param int    $n        How many.
+	 * @param string $language The language, as TranslatePress names it.
+	 * @return string
+	 */
+	private static function translations_of( $n, $language ) {
+		/* translators: 1: how many texts a person translated, 2: the language, e.g. English; one change in a list of changes. */
+		return sprintf( _n( '%1$d translation (%2$s)', '%1$d translations (%2$s)', $n, 'alphabridge-mcp' ), $n, AB_MCP_Sync_Translations::name_of( $language ) );
+	}
+
+	/**
+	 * Why translations of the copy stay there: this site has other ones for the
+	 * same texts, or none any more. With the first texts by their originals,
+	 * where this site has them (AB_MCP_Sync_Translations::originals()).
+	 *
+	 * @param string   $language The language.
+	 * @param int      $n        How many.
+	 * @param string[] $keys     The keys of the first.
+	 * @return string Plain text.
+	 */
+	private static function translations_text( $language, $n, array $keys ) {
+		$names = AB_MCP_Sync_Translations::originals( $language, $keys );
+		$name  = AB_MCP_Sync_Translations::name_of( $language );
+		if ( array() === $names ) {
+			/* translators: 1: how many translations, 2: the language, e.g. English. */
+			return sprintf( _n( '%1$d translation (%2$s) stays on the copy, because the live site has a different one for the same text, or none.', '%1$d translations (%2$s) stay on the copy, because the live site has different ones for the same texts, or none.', $n, 'alphabridge-mcp' ), $n, $name );
+		}
+		// The quotation marks of WordPress in this language.
+		// phpcs:ignore WordPress.WP.I18n -- texts of WordPress itself, in its own text domain.
+		$marks = array_map( static fn( array $one ): string => html_entity_decode( translate_with_gettext_context( $one[0], $one[1], 'default' ), ENT_QUOTES, 'UTF-8' ), array( array( '&#8220;', 'opening curly double quote' ), array( '&#8221;', 'closing curly double quote' ) ) );
+		$names = implode( ', ', array_map( static fn( string $one ): string => $marks[0] . $one . $marks[1], $names ) );
+		/* translators: 1: how many translations, 2: the language, e.g. English, 3: up to three of the texts, in quotation marks, as they are in the main language. */
+		return sprintf( _n( '%1$d translation (%2$s) stays on the copy, because the live site has a different one for the same text, or none: %3$s.', '%1$d translations (%2$s) stay on the copy, because the live site has different ones for the same texts, or none: %3$s.', $n, 'alphabridge-mcp' ), $n, $name, $names );
+	}
+
+	/**
+	 * The button under that sentence: they go with the next question, which
+	 * comes right after it (AB_MCP_Put_Live::step()).
+	 *
+	 * @param string $language The language.
+	 * @param string $print    What the page shows them by: the print of the question, or that of the report (AB_MCP_Put_Live::print_of()).
+	 * @return string HTML, escaped; '' for an account that may not translate here.
+	 */
+	private static function translations_form( $language, $print ) {
+		if ( ! AB_MCP_Sync_Translations::taken_here() ) {
+			return '';
+		}
+		return '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . wp_nonce_field( 'ab_mcp_put_live_' . $print, '_wpnonce', true, false )
+			. '<input type="hidden" name="action" value="ab_mcp_put_live"><input type="hidden" name="state" value="' . esc_attr( $print ) . '"><input type="hidden" name="language" value="' . esc_attr( $language ) . '">'
+			. '<p><button class="ab-btn ab-btn--ghost ab-btn--sm" name="do" value="texts">' . esc_html__( 'Use the translations from the copy', 'alphabridge-mcp' ) . '</button></p></form>';
 	}
 
 	/**
@@ -1497,8 +1556,17 @@ final class AB_MCP_Transfer_View {
 		foreach ( $lines as $one ) {
 			$html .= '<p>' . esc_html( $one ) . '</p>';
 		}
+		if ( array() !== array_filter( (array) ( $click['pro']['texts'] ?? array() ) ) ) {
+			$html .= '<p>' . esc_html__( 'A translation applies on every page of the live site that shows the same text, and replaces the previous one there.', 'alphabridge-mcp' ) . '</p>';
+		}
 		$html .= self::mails_html( (array) ( $click['forms'] ?? array() ) );
-		if ( ! empty( $click['words'] ) ) {
+		foreach ( (array) ( $click['apart'] ?? array() ) as $language => $one ) {
+			$html .= '<p>' . esc_html( self::translations_text( (string) $language, (int) $one['n'], (array) $one['keys'] ) ) . '</p>' . self::translations_form( (string) $language, $print );
+		}
+		if ( AB_MCP_Put_Live::SOME === ( $click['words'] ?? null ) ) {
+			$html .= '<p>' . esc_html__( 'Some translations stay on the copy: machine translations, those with a link, an image or formatting, and those in a language the live site does not have. On the translated pages of the live site, such a text can therefore appear in its original language, or translated differently than on the copy, until you translate it there.', 'alphabridge-mcp' ) . '</p>';
+			$html .= AB_MCP_Put_Live_Way::button( AB_MCP_Put_Live_Way::TRANSLATIONS );
+		} elseif ( ! empty( $click['words'] ) ) {
 			$html .= '<p>' . esc_html__( 'Translations made with TranslatePress stay on the copy. On the translated pages of the live site, a new or changed text can therefore appear in its original language, or translated differently than on the copy, until you translate it there.', 'alphabridge-mcp' ) . '</p>';
 			$html .= AB_MCP_Put_Live_Way::button( AB_MCP_Put_Live_Way::SETTINGS . 'translatepress-multilingual' );
 		}
@@ -1571,6 +1639,9 @@ final class AB_MCP_Transfer_View {
 				)
 			);
 			$groups = array_merge( $groups, array_map( array( __CLASS__, 'settings_of' ), (array) ( $pro['of'] ?? array() ) ) );
+			foreach ( (array) ( $pro['texts'] ?? array() ) as $language => $n ) {
+				$groups[] = self::translations_of( (int) $n, (string) $language );
+			}
 			if ( array() !== $groups ) {
 				/* translators: %s: what else goes live, e.g. «3 design changes, 2 plugins». */
 				$said[] = sprintf( __( 'Also going live: %s.', 'alphabridge-mcp' ), implode( ', ', $groups ) );
@@ -1682,7 +1753,7 @@ final class AB_MCP_Transfer_View {
 		$html = '';
 		if ( array() !== $goes ) {
 			/* translators: %d: what was deleted on the copy: pages, posts, menu items, categories, tags, widgets. */
-			$html .= '<p>' . esc_html( sprintf( _n( '%d thing you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there.', '%d things you deleted on the copy will also be deleted on the live site. Pages and posts go to the trash there.', count( $goes ), 'alphabridge-mcp' ), count( $goes ) ) ) . '</p>' . $list( $goes );
+			$html .= '<p>' . esc_html( sprintf( _n( '%d thing you deleted on the copy will also be deleted on the live site. Pages, posts and other entries go to the trash there.', '%d things you deleted on the copy will also be deleted on the live site. Pages, posts and other entries go to the trash there.', count( $goes ), 'alphabridge-mcp' ), count( $goes ) ) ) . '</p>' . $list( $goes );
 		}
 		if ( array() !== $left ) {
 			/* translators: %d: what was deleted on the copy: pages, posts, menu items, categories, tags. */
@@ -2413,7 +2484,14 @@ final class AB_MCP_Transfer_View {
 		foreach ( $stays as $key => $one ) {
 			// A form the next click takes stands with the page that shows it, under one sentence.
 			$why  = AB_MCP_Sync_Forms::NEXT === ( $one['held']['facts']['form'] ?? null ) ? 'row' : (string) ( $one['why'] ?? '' );
+			$base = self::base_put_back( $one, $stays );
 			$text = self::stays_text( (string) $key, 'struck' === $why ? array( 'why' => '' ) + $one : $one, $in, $way );
+			if ( '' !== $base ) {
+				// Made on the live site by hand, it would run there with the old version of the plugin it needs.
+				$way = '';
+				/* translators: %s: name of a plugin. */
+				$text = sprintf( __( 'It needs the plugin “%s”, which stays on the copy. It can only go live once that one is live.', 'alphabridge-mcp' ), $base );
+			}
 			$one += array( 'awaits' => self::awaited_by( (string) $key, $one, $in ) );
 			$text = self::awaited_text( $one['awaits'], $text );
 			if ( '' === $why && ( AB_MCP_Transfer_Held::UNPUBLISHED === ( $one['held']['lock'] ?? null ) || isset( $one['held']['name'] ) ) ) {
@@ -2462,8 +2540,8 @@ final class AB_MCP_Transfer_View {
 				if ( 'part' === $why ) {
 					// Its sentence says «it»: first what it is.
 					$text = '<p><strong>' . esc_html( self::words_list( self::words_of( $all, $n ), $n ) ) . '</strong></p>' . $text . self::stays_parts( (array) ( $all[0]['parts'] ?? array() ) );
-				} elseif ( 'struck' === $why ) {
-					// Its sentence names the widget and the area.
+				} elseif ( 'struck' === $why || 'texts' === $why ) {
+					// Its sentence names the widget and the area, or the texts.
 					$words = array();
 				} elseif ( 'theme' === $why && array() === self::stays_items( $all, 1 ) ) {
 					// None of them has a name a person knows: the line counts them.
@@ -2475,6 +2553,7 @@ final class AB_MCP_Transfer_View {
 					$text .= '<ul>' . ( array() === $words ? '<li>' . esc_html( sprintf( _n( '%d other item', '%d other items', $n, 'alphabridge-mcp' ), $n ) ) . '</li>' : self::stays_rows( $words, array(), $n ) ) . '</ul>';
 				}
 				$text  .= 'plugin_settings' === $why ? self::cause_html( (string) ( $all[0]['held']['lock'] ?? '' ) ) : '';
+				$text  .= 'texts' === $why ? self::translations_form( (string) $all[0]['ref'], AB_MCP_Put_Live::print_of( $in['report']['report_id'] ?? '' ) ) : '';
 				$text  .= self::awaited_button( $all[0]['awaits'] ?? null ) . self::named_button( $said, $in['buttons'] ?? array() );
 				$text  .= 'part' === $why ? AB_MCP_Put_Live_Way::button( $way, $all[0] ) : self::way_once( $way );
 				$room  -= max( 0, count( $words ) - 1 );
@@ -2646,6 +2725,27 @@ final class AB_MCP_Transfer_View {
 			return null;
 		}
 		return AB_MCP_Put_Live_Plugin::awaited( $held, (string) ( $one['ref'] ?? '' ) );
+	}
+
+	/**
+	 * The plugin another one that stays needs, where the old version of that
+	 * plugin went back at once (AB_MCP_Transfer_Held::BROKE). Also where it stays
+	 * for a reason of its own, as that sentence would send the person to the live
+	 * site with it; but for one turned off or removed on the copy.
+	 *
+	 * @param array   $one   What stays.
+	 * @param array[] $stays All that stays.
+	 * @return string Its name; '' for none.
+	 */
+	private static function base_put_back( array $one, array $stays ) {
+		$back = static fn( array $of ): bool => 'plugin' === ( $of['kind'] ?? null ) && AB_MCP_Transfer_Held::BROKE === ( $of['held']['lock'] ?? null );
+		$own  = in_array( $one['why'] ?? '', array( 'switch', 'removed', 'out' ), true );
+		foreach ( empty( $one['needs'] ) || $own || $back( $one ) ? array() : array_filter( $stays, $back ) as $base ) {
+			if ( in_array( basename( strtok( (string) $base['ref'], '/' ), '.php' ), $one['needs'], true ) ) {
+				return self::plugin_names( array( (string) $base['ref'] ) )[0];
+			}
+		}
+		return '';
 	}
 
 	/**
@@ -2838,6 +2938,12 @@ final class AB_MCP_Transfer_View {
 	private static function stays_text( $key, array $one, array $in, &$way = '' ) {
 		$way = '';
 		$put = (array) ( $in['unpaired']['put'] ?? array() );
+		if ( AB_MCP_Transfer_Held::BROKE === ( $one['held']['lock'] ?? null ) ) {
+			// Before any other reason: no other sentence may send the person to do the same on the live site.
+			$way = AB_MCP_Put_Live_Way::COPY;
+			/* translators: «Put this state live» is the button of this page. */
+			return __( 'With the new version, the live site showed an error, so AlphaBridge put the previous version back at once. Check on the copy whether it needs an update or another plugin first, then click “Put this state live” again.', 'alphabridge-mcp' );
+		}
 		switch ( (string) ( $one['why'] ?? '' ) ) {
 			case 'draft':
 				return AB_MCP_Transfer_Held::text( AB_MCP_Transfer_Held::finding( (int) $one['live'] ) );
@@ -2900,6 +3006,8 @@ final class AB_MCP_Transfer_View {
 				return sprintf( __( 'Files in this folder stay on the copy, because the folder is protected: %s. If they belong to the look of your site, bring them to the live site yourself, in the plugin that uses them.', 'alphabridge-mcp' ), 'uploads/' . (string) $one['ref'] );
 			case 'theme':
 				return self::theme_text( (array) ( $one['held'] ?? array() ), $way );
+			case 'texts':
+				return self::translations_text( (string) $one['ref'], (int) $one['n'], (array) $one['keys'] );
 			case 'plugin_settings':
 				return self::plugin_text( $one['ref'], (string) ( $one['held']['lock'] ?? '' ), $way );
 			case 'row':

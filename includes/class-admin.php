@@ -2408,7 +2408,8 @@ class AB_MCP_Admin {
 		check_admin_referer( 'ab_mcp_put_live' . ( '' === $state ? '' : '_' . $state ) );
 		$do = isset( $_POST['do'] ) ? sanitize_key( wp_unslash( $_POST['do'] ) ) : '';
 		AB_MCP_Transfer::load();
-		$said = AB_MCP_Put_Live::step( in_array( $do, array( 'go', 'cancel', 'anew', 'checked' ), true ) && '' !== $state ? $do : '', $state, true );
+		$of   = isset( $_POST['language'] ) ? sanitize_text_field( wp_unslash( $_POST['language'] ) ) : '';
+		$said = AB_MCP_Put_Live::step( in_array( $do, array( 'go', 'cancel', 'anew', 'checked', 'texts' ), true ) && '' !== $state ? $do : '', $state, true, null, $of );
 		AB_MCP_Transfer::keep_outcome( $said );
 		$lost = '' !== AB_MCP_Sync_Pickup::lost();
 		if ( $lost && ! is_wp_error( $said ) ) {

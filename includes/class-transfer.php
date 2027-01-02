@@ -1224,7 +1224,9 @@ final class AB_MCP_Transfer {
 	 * does not show now; trash, with a click that lays pages and posts into
 	 * the trash (AB_MCP_Put_Live::trashes()), what it does with each removed on
 	 * the copy (taken_out(), of gone), and placed, which of these only their
-	 * place holds here (AB_MCP_Sync_Out::placed()); needs and stays, images_of() (entrance_read()). Beside
+	 * place holds here (AB_MCP_Sync_Out::placed()); texts, where the copy sends its translations, what
+	 * of them stays for another reason than that this site has another one (held, machine, lacks, each true or
+	 * false): those each have a name by their language, with how many (n) and the keys of the first; needs and stays, images_of() (entrance_read()). Beside
 	 * put widgets, of each area of widgets a takeover takes some out of (gone of
 	 * its entry) their ids here, by key; and beside
 	 * put gone, the entries a click could take out of this site: each page and
@@ -1264,6 +1266,7 @@ final class AB_MCP_Transfer {
 			),
 		);
 		$chosen = 0;
+		$texts  = array();
 		$menus  = array();
 		$trash  = array();
 		$alone  = array();
@@ -1282,6 +1285,9 @@ final class AB_MCP_Transfer {
 				// Removed on the copy, as the report proves it (AB_MCP_Sync_Start::removed()); before the first fetching
 				// no pair says it, so the entry calls it only on this site, or not compared where the inventory of the copy
 				// came in several packages. A content it does not prove says nothing.
+				if ( AB_MCP_Sync_Translations::KIND === ( $entry['kind'] ?? null ) ) {
+					$texts[] = $entry;
+				}
 				$result  = is_array( $entry ) ? $entry['result'] ?? null : null;
 				$removed = in_array( $result, array( 'only_live', 'not_compared', ...self::REMOVED ), true ) && isset( $gone[ (string) $entry['kind'] . '|' . (string) ( $entry['live']['ref'] ?? '' ) ] );
 				$silent  = ! $removed && in_array( $result, self::REMOVED, true ) && AB_MCP_Sync_Start::content( (string) $entry['kind'], (string) ( $entry['subtype'] ?? '' ) );
@@ -1343,7 +1349,7 @@ final class AB_MCP_Transfer {
 						// Changed on both sites and held for a form: what the person did here stands, and the advice to do it is not said again.
 						'why'  => ! empty( $entry['form'] ) && AB_MCP_Sync_Forms::NEXT !== $entry['form'] && 'conflict' === $result ? 'both' : ( $piece || $clash ? 'row' : self::why_stays( $entry, $stays ) ),
 						'held' => AB_MCP_Transfer_Held::of_entry( $entry ),
-					) + ( empty( $entry['back'] ) ? array() : array( 'back' => true ) ) + ( null === $struck ? array() : array( 'struck' => $struck ) ) + ( empty( $off ) ? array() : array( 'off' => $off ) ) + ( empty( $on ) ? array() : array( 'on' => $on ) );
+					) + ( empty( $entry['back'] ) ? array() : array( 'back' => true ) ) + ( null === $struck ? array() : array( 'struck' => $struck ) ) + ( empty( $off ) ? array() : array( 'off' => $off ) ) + ( empty( $on ) ? array() : array( 'on' => $on ) ) + ( isset( $entry['texts'] ) ? array( 'n' => (int) $entry['texts']['goes'] ) : array() );
 				}
 				if ( $stays > 0 && ! empty( $entry['gone'] ) ) {
 					$out['put']['widgets'][ self::name_key( $entry ) ] = $entry['gone'];
@@ -1388,6 +1394,9 @@ final class AB_MCP_Transfer {
 			++$out['put']['stay'];
 			$out['put']['names'][ $key ] = self::named_by( $one ) + array( 'why' => $one['why'] );
 		}
+		if ( isset( $found['index']['translations'] ) ) {
+			$out['put'] = self::texts_in( $out['put'], $texts, ! empty( $found['index']['translations']['lacks'] ) );
+		}
 		$out['put'] = self::in_menus( $out['put'], $menus );
 		// The items of a menu removed as a whole count with it alone.
 		$out['gone'] = array_intersect_key( $trash, $out['put']['names'] );
@@ -1403,6 +1412,51 @@ final class AB_MCP_Transfer {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * put of unpaired() with what it says of the translations of the copy: of
+	 * each language with a text this site has another one of a name of its own,
+	 * one change, and texts.
+	 *
+	 * @param array   $put   put of unpaired().
+	 * @param array[] $all   The entries of the bundles.
+	 * @param bool    $lacks Whether the copy has some in a language this site has no bundle of.
+	 * @return array
+	 */
+	private static function texts_in( array $put, array $all, $lacks ) {
+		$held = false;
+		$made = false;
+		foreach ( $all as $entry ) {
+			$is       = (array) ( $entry['texts'] ?? array() );
+			$held     = $held || ! empty( $is['held'] );
+			$made     = $made || ! empty( $entry['staging']['identity']['machine'] );
+			$language = (string) ( AB_MCP_Sync_Translations::of( $entry['staging']['ref'] ?? null )['language'] ?? '' );
+			if ( '' === $language || empty( $is['stays'] ) ) {
+				continue;
+			}
+			$key                  = AB_MCP_Sync_Translations::KIND . '|' . $language;
+			$put['stay']         += isset( $put['names'][ $key ] ) ? 0 : 1;
+			$one                  = $put['names'][ $key ] ?? array(
+				'kind'    => AB_MCP_Sync_Translations::KIND,
+				'subtype' => '',
+				'live'    => '0',
+				'ref'     => $language,
+				'name'    => '',
+				'why'     => 'texts',
+				'n'       => 0,
+				'keys'    => array(),
+			);
+			$one['n']            += (int) $is['stays'];
+			$one['keys']          = array_slice( array_merge( $one['keys'], (array) $is['keys'] ), 0, AB_MCP_Sync_Translations::NAMED );
+			$put['names'][ $key ] = $one;
+		}
+		$put['texts'] = array(
+			'held'    => $held,
+			'machine' => $made,
+			'lacks'   => $lacks,
+		);
+		return $put;
 	}
 
 	/**
@@ -1919,7 +1973,8 @@ final class AB_MCP_Transfer {
 	 * What AB_MCP_Transfer_View::change_word() names an entry by: its kind
 	 * (a unit of the code its subtype), its subtype, its ref on this site ('0'
 	 * for none), on the copy, and what the report calls it (slug, file, the
-	 * theme that runs there); of a menu item its menus on this site as well.
+	 * theme that runs there); of a menu item its menus on this site as well, of
+	 * a plugin the plugins its version on the copy needs (needs).
 	 *
 	 * @param array $entry The entry.
 	 * @return array
@@ -1937,7 +1992,8 @@ final class AB_MCP_Transfer {
 			'live'    => (string) ( $entry['live']['ref'] ?? '0' ),
 			'ref'     => (string) ( $unit ? $entry['ref'] ?? '' : $entry['staging']['ref'] ?? '' ),
 			'name'    => $name,
-		) + ( 'menu_item' === ( $entry['kind'] ?? null ) ? array( 'menus' => (array) ( $entry['live']['identity']['menus'] ?? array() ) ) : array() );
+		) + ( 'menu_item' === ( $entry['kind'] ?? null ) ? array( 'menus' => (array) ( $entry['live']['identity']['menus'] ?? array() ) ) : array() )
+			+ ( $unit && 'plugin' === ( $entry['subtype'] ?? null ) && ! empty( $entry['staging']['requires'] ) ? array( 'needs' => array_filter( (array) $entry['staging']['requires'], 'is_string' ) ) : array() );
 	}
 
 	/**

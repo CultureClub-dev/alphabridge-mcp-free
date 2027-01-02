@@ -70,7 +70,7 @@ final class AB_MCP_Sync_Out {
 	/** What the entrance has. */
 	const SEAM = array( 'takes', 'take_out' );
 
-	/** The post types it is asked for: what a click takes whole or not at all (AB_MCP_Put_Live::trashes()). */
+	/** The post types it is asked for: what a click takes whole or not at all (AB_MCP_Put_Live::trashes()). For a type of its own its writer answers (page()). */
 	const TYPES = array( 'post', 'page' );
 
 	/** The post types of the site editor it is asked for beside them, each by itself: an older entrance takes none. */
@@ -169,14 +169,17 @@ final class AB_MCP_Sync_Out {
 	}
 
 	/**
-	 * Whether an object is a post or a page.
+	 * Whether an object is a post or a page, or an entry of a type of its own,
+	 * where its writer says that one deleted on the copy goes into the trash here
+	 * (AB_MCP_Sync_Types::can()): with an AlphaBridge Pro of a version before, or
+	 * none, such an entry is none of these, and all of it is as before.
 	 *
 	 * @param string      $kind    Pair kind.
 	 * @param string|null $subtype Post type.
 	 * @return bool
 	 */
 	public static function page( $kind, $subtype ) {
-		return 'post' === $kind && in_array( $subtype, self::TYPES, true );
+		return 'post' === $kind && ( in_array( $subtype, self::TYPES, true ) || AB_MCP_Sync_Types::can( $subtype, 'trash' ) );
 	}
 
 	/**
@@ -412,6 +415,9 @@ final class AB_MCP_Sync_Out {
 	 */
 	public static function takes( $kind, $subtype ) {
 		$class = self::$entrance;
+		if ( null !== $class && ! in_array( $subtype, self::TYPES, true ) && self::page( $kind, $subtype ) ) {
+			return true;
+		}
 		return null !== $class && ( self::covers( $kind, $subtype ) || ( in_array( $kind, self::KINDS, true ) && ( 'term' !== $kind || self::structure( $kind, $subtype ) ) ) ) && true === $class::takes( $kind, $subtype );
 	}
 
@@ -603,13 +609,15 @@ final class AB_MCP_Sync_Out {
 	 * entry whose page is in the trash, and shows it again after), nor that
 	 * it is sticky (the way back sets it again). One of SITE has none of these;
 	 * where nothing of the theme takes its place (reset()), it stays as long as
-	 * something here shows it (used()).
+	 * something here shows it (used()). An entry of a type of its own that a
+	 * visitor sent in, or that another plugin has here by now, stays as well.
 	 *
-	 * @param int  $live_id The post here.
-	 * @param bool $under   Whether the posts under it, or what shows it, are asked; false for the question and the plan, which ask them of all their objects at once.
-	 * @return array{key:string,text:string}|null key: unread, right, trash, site, used, fallback, comments, front, posts_page or under.
+	 * @param int         $live_id The post here.
+	 * @param bool        $under   Whether the posts under it, or what shows it, are asked; false for the question and the plan, which ask them of all their objects at once.
+	 * @param string|null $plugin  Of an entry of a type of its own the plugin the report named with it; null for the question and the plan.
+	 * @return array{key:string,text:string}|null key: unread, right, trash, site, type, used, fallback, comments, front, posts_page or under.
 	 */
-	public static function stays( $live_id, $under = true ) {
+	public static function stays( $live_id, $under = true, $plugin = null ) {
 		$id     = (int) $live_id;
 		$row    = AB_MCP_Sync_Rows::post( $id );
 		$answer = static fn( $key, $text ) => array(
@@ -633,6 +641,15 @@ final class AB_MCP_Sync_Out {
 				return $answer( 'site', self::stays_site() );
 			}
 			return null !== $post && $under ? self::used( $id ) : null;
+		}
+		if ( ! in_array( $row['post_type'], self::TYPES, true ) ) {
+			$meta = AB_MCP_Sync_Rows::meta( 'post', $id );
+			if ( null === $meta ) {
+				return self::unread();
+			}
+			if ( AB_MCP_Sync_Types::sent_in( $row['post_type'], $meta ) || ( null !== $plugin && AB_MCP_Sync_Types::of( $row['post_type'] ) !== $plugin ) ) {
+				return $answer( 'type', AB_MCP_Sync_Said::text( AB_MCP_Sync_Types::lock()['reason'] ) );
+			}
 		}
 		$comments = AB_MCP_Sync_Rows::comments( $id );
 		$children = $under ? AB_MCP_Sync_Rows::children( array( $id ) ) : array();
@@ -1840,6 +1857,10 @@ final class AB_MCP_Sync_Out {
 		}
 		// The writer of its type: what it asks of a template is another matter than of a page.
 		$w    = AB_MCP_Sync_Engine::writer_of( $journal ) ?? AB_MCP_Sync_Post_Writer::class;
+		$type = (string) ( $journal['object']['identity']['post_type'] ?? '' );
+		if ( ! self::site( 'post', $type ) ) {
+			AB_MCP_Sync_Post_Writer::lets_back( $type );
+		}
 		$laid = $journal['object']['laid'] ?? null;
 		$now  = $w::current( $id );
 		if ( is_wp_error( $now ) ) {
@@ -2185,14 +2206,17 @@ final class AB_MCP_Sync_Out {
 	 * of the trash: sticky again where it was, and the notes of the trash
 	 * gone: with them a later stay there would end too early, or give the
 	 * post back an address it no longer has (that one WordPress deletes
-	 * itself as the row goes back; the comparison sees none of them).
+	 * itself as the row goes back; the comparison sees none of them). Where the
+	 * plugin of a type of its own is off, its fields read as other ones than they
+	 * did then, though nothing of them changed: there its rows say it.
 	 *
 	 * @param array $object  The object of the journal of the step.
 	 * @param int   $live_id The post here.
 	 * @param array $source  AB_MCP_Sync_Inventory::source().
+	 * @param array $backup  The backup of the step.
 	 * @return bool Whether it is as before the step.
 	 */
-	public static function returned( array $object, $live_id, array $source ) {
+	public static function returned( array $object, $live_id, array $source, array $backup ) {
 		$id     = (int) $live_id;
 		$sticky = ! empty( $object['sticky'] );
 		if ( $sticky && true !== self::sticky( $id ) ) {
@@ -2202,6 +2226,11 @@ final class AB_MCP_Sync_Out {
 			delete_post_meta( $id, $key );
 		}
 		$hash = AB_MCP_Sync_Post_Writer::live_hash( $id, $source );
-		return self::sticky( $id ) === $sticky && is_string( $hash ) && hash_equals( (string) $object['before'], $hash );
+		$same = is_string( $hash ) && hash_equals( (string) $object['before'], $hash );
+		$now  = $same ? null : AB_MCP_Sync_Post_Writer::current( $id );
+		if ( is_array( $now ) && null === AB_MCP_Sync_Engine::writer( 'post', $now['row']['post_type'] ) ) {
+			$same = AB_MCP_Sync_Post_Writer::hashes( $now, array(), array() ) === AB_MCP_Sync_Post_Writer::hashes( $backup, array(), array() );
+		}
+		return self::sticky( $id ) === $sticky && $same;
 	}
 }

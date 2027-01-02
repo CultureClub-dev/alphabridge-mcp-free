@@ -1353,6 +1353,29 @@ final class AB_MCP_Sync_Export {
 	}
 
 	/**
+	 * Whether a value passes every check its package makes of it as the value
+	 * of an option (checked_content()): asked before it is in any list.
+	 *
+	 * @param string $kind  Kind.
+	 * @param array  $value Value.
+	 * @return bool
+	 */
+	public static function clean( $kind, array $value ) {
+		$acc = array(
+			'locks'       => array(),
+			'credentials' => array( 'b9' => array(), 'mixed' => array() ),
+			'spelling'    => array(),
+			'addressed'   => array(),
+			'unread'      => array(),
+		);
+		foreach ( array( true, false ) as $stored ) {
+			// As WordPress unpacks it, and as its bytes stand in the package, where a name lies beside its value.
+			self::check_unit( $acc, (string) $kind, 'value', AB_MCP_Sync_Write::field( $value ), null, false, $stored );
+		}
+		return array() === $acc['locks'] && array() === $acc['credentials']['b9'] && array() === $acc['credentials']['mixed'] && array() === $acc['unread'];
+	}
+
+	/**
 	 * The line of an object in a package of objects: the line of the
 	 * inventory (line()) and, where no credential holds the object, its
 	 * canonical form and its content as the engine of its kind read them. Of
@@ -1524,7 +1547,8 @@ final class AB_MCP_Sync_Export {
 	 * ids (instances), the names of the elements of a page of Elementor
 	 * (builder) and the forms of other plugins it shows
 	 * (forms, AB_MCP_Sync_Forms::named()), the title of a form that sends
-	 * no messages (silent, AB_MCP_Sync_Forms::quiet()), and its hashes as the
+	 * no messages (silent, AB_MCP_Sync_Forms::quiet()), the list of a bundle of
+	 * translations (texts, AB_MCP_Sync_Translations::packed()), and its hashes as the
 	 * version before read it (before, AB_MCP_Sync_Canon::is_at()). Of its content
 	 * nothing: a possible reference only by its place, never its value;
 	 * what the inventory adds later is not in it until it stands on this
@@ -1575,7 +1599,7 @@ final class AB_MCP_Sync_Export {
 			'refs'            => self::fields( $object['refs'], array( 'at', 'id', 'login', 'space', 'strength' ) ),
 			'possible'        => self::fields( $object['possible'], array( 'at' ) ),
 			'b9'              => array_values( array_map( 'strval', $credentials['b9'] ) ),
-		) + array_intersect_key( $object, array_flip( array( 'before', 'builder', 'forms', 'instances', 'meta', 'post_status', 'silent', ...( true === $widgets ? array( 'struck', 'widgets' ) : array() ) ) ) );
+		) + array_intersect_key( $object, array_flip( array( 'before', 'builder', 'forms', 'instances', 'meta', 'post_status', 'silent', 'texts', ...( true === $widgets ? array( 'struck', 'widgets' ) : array() ) ) ) );
 		return $open + $date;
 	}
 

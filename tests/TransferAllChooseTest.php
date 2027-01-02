@@ -1086,6 +1086,11 @@ final class TransferAllChooseTest extends TestCase {
 			self::assertFalse( \AB_MCP_Transfer_Held::done( ...$one ), $case );
 		}
 		self::assertTrue( \AB_MCP_Transfer_Held::done( ...self::verified() ) );
+		// A swap that broke a page and was taken back, after which the page still ended in an error: down, whatever the check found at the end.
+		$broke = self::verified( array(), array( 1 => 'failed' ) );
+		self::assertArrayNotHasKey( 'down', \AB_MCP_Transfer_Held::came_to( ...$broke ) );
+		$broke[1][1]['result'] = array( 'down' => true ) + (array) ( $broke[1][1]['result'] ?? array() );
+		self::assertTrue( \AB_MCP_Transfer_Held::came_to( ...$broke )['down'] );
 	}
 
 	/**

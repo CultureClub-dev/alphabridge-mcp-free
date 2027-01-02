@@ -220,6 +220,17 @@ final class AB_MCP_Sync_Forms {
 	}
 
 	/**
+	 * Whether what is read now goes to a live site that announced what it takes:
+	 * only then a line may say what an older version does not know and refuses
+	 * the whole package for. Not so in a package of an assistant.
+	 *
+	 * @return bool
+	 */
+	public static function announced() {
+		return self::$named;
+	}
+
+	/**
 	 * An object as a live site of an older version is sent it, so that what
 	 * such a version noted as the base of a pair can be compared with it
 	 * (AB_MCP_Sync_Canon::is_at()). None while the lines name no call: who did

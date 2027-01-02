@@ -165,6 +165,7 @@ final class AB_MCP_Sync_Import {
 		'status'          => 'status',
 		'struck'          => 'hashes',
 		'target'          => 'name',
+		'texts'           => 'texts',
 		'twin'            => 'twins',
 		'unread'          => 'names',
 		'widgets'         => 'hashes',
@@ -204,6 +205,7 @@ final class AB_MCP_Sync_Import {
 			'language' => 'name',
 			'slug'     => 'name',
 			'taxonomy' => 'name',
+			'theme'    => 'name',
 		),
 		'menu'        => array(
 			'slug'     => 'name',
@@ -234,6 +236,13 @@ final class AB_MCP_Sync_Import {
 			'version' => 'name',
 			'runs'    => 'bool',
 		),
+		'translations' => array(
+			'plugin'   => 'name',
+			'main'     => 'name',
+			'language' => 'name',
+			'bundle'   => 'name',
+			'machine'  => 'bool',
+		),
 		// An attachment by its file and language (branch 10; AB_MCP_Sync_Kind_Attachment).
 		'attachment'  => array(
 			'file'      => 'name',
@@ -242,10 +251,10 @@ final class AB_MCP_Sync_Import {
 		),
 	);
 
-	/** Fields of IDENTITIES a line leaves out where its object has none (a language, Codex round 3, B2). */
+	/** Fields of IDENTITIES a line leaves out where its object has none (a language, Codex round 3, B2; of a term the plugin of its taxonomy, AB_MCP_Sync_Types). */
 	const IDENTITY_OPEN = array(
 		'post'       => array( 'language' ),
-		'term'       => array( 'language' ),
+		'term'       => array( 'language', 'theme' ),
 		'attachment' => array( 'language' ),
 	);
 
@@ -283,7 +292,7 @@ final class AB_MCP_Sync_Import {
 	const POSSIBLE_FIELDS = array( 'at' => 'name' );
 
 	/** The fields of a line besides its identity, status, locks and the time of its last save (modified), which a line a credential holds never carries. */
-	const LINE_OPEN = array( 'b9', 'before', 'builder', 'canon', 'complete', 'forms', 'hash', 'instances', 'mapped', 'mapped_possible', 'meta', 'possible', 'post_status', 'refs', 'silent', 'size', 'struck', 'unread', 'widgets' );
+	const LINE_OPEN = array( 'b9', 'before', 'builder', 'canon', 'complete', 'forms', 'hash', 'instances', 'mapped', 'mapped_possible', 'meta', 'possible', 'post_status', 'refs', 'silent', 'size', 'struck', 'texts', 'unread', 'widgets' );
 
 	/** Seconds one call fetches at most; what is left, the next one does. */
 	const BUDGET = 60;
@@ -1584,6 +1593,10 @@ final class AB_MCP_Sync_Import {
 		if ( ! self::identity_fits( $object['kind'], $object['ref'], $object['identity'] ) ) {
 			return false;
 		}
+		// The list of a bundle of translations, and of nothing else.
+		if ( isset( $object['texts'] ) && AB_MCP_Sync_Translations::KIND !== $object['kind'] ) {
+			return false;
+		}
 		// A weak reference only where a reader writes one: the parent of an
 		// attachment (decision 16; AB_MCP_Sync_Kind_Attachment, branch 10).
 		foreach ( isset( $object['refs'] ) && is_array( $object['refs'] ) ? $object['refs'] : array() as $ref ) {
@@ -1666,6 +1679,8 @@ final class AB_MCP_Sync_Import {
 			case 'plugin_settings':
 				// Whether the table here has the plugin is not asked: a newer copy with one more is taken all the same.
 				return $text['plugin'] . ( $identity['stays'] ? AB_MCP_Sync_Plugin_Settings::STAYS : '' ) === $ref;
+			case 'translations':
+				return AB_MCP_Sync_Translations::PLUGIN === $text['plugin'] && null !== AB_MCP_Sync_Translations::of( $ref ) && AB_MCP_Sync_Translations::ref( $text['main'], $text['language'], $text['bundle'] ) === $ref;
 			case 'custom_css':
 				return $text['stylesheet'] . ( $identity['linked'] ? '' : '@' . $identity['post'] ) === $ref;
 			case 'attachment':
@@ -1753,7 +1768,8 @@ final class AB_MCP_Sync_Import {
 	 * canon (the version of the canonical form); space and strength (of the
 	 * readers); integer (an int or the digits of one, negative too); number
 	 * (an int or the digits of one); bool; twins (an int from 2); ints (a
-	 * list of ints); hash (64 hex or null); size (an int from 0); status (of
+	 * list of ints); hash (64 hex or null); size (an int from 0); texts (the
+	 * list of a bundle, AB_MCP_Sync_Translations::unpacked()); status (of
 	 * STATUSES).
 	 *
 	 * @param mixed  $value Value.
@@ -1811,6 +1827,8 @@ final class AB_MCP_Sync_Import {
 				return is_array( $value ) && array_is_list( $value ) && $value === array_filter( $value, static fn( $one ): bool => is_string( $one ) && 1 === preg_match( '/^[0-9a-f]{64}\z/', $one ) );
 			case 'size':
 				return is_int( $value ) && $value >= 0;
+			case 'texts':
+				return null !== AB_MCP_Sync_Translations::unpacked( $value );
 			case 'status':
 				return in_array( $value, self::STATUSES, true );
 			default:

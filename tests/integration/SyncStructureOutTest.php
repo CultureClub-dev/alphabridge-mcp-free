@@ -1293,7 +1293,7 @@ final class SyncStructureOutTest extends TestCase {
 			$names = array_map( static fn( $li ): string => trim( $li->textContent ), iterator_to_array( $x->query( './li', $list ) ) );
 			sort( $names );
 			$head = trim( $x->query( './preceding-sibling::p[1]', $list )->item( 0 )->textContent );
-			if ( str_ends_with( $head, 'Pages and posts go to the trash there.' ) ) {
+			if ( str_ends_with( $head, 'Pages, posts and other entries go to the trash there.' ) ) {
 				$out['goes']  = (int) $head;
 				$out['names'] = $names;
 			} else {

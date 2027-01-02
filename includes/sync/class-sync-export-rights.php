@@ -73,6 +73,10 @@ final class AB_MCP_Sync_Export_Rights {
 		if ( 'plugin_settings' === $kind ) {
 			return current_user_can( 'manage_options' ) ? null : 'manage_options';
 		}
+		if ( AB_MCP_Sync_Translations::KIND === $kind ) {
+			$may = AB_MCP_Sync_Translations::right();
+			return current_user_can( $may ) ? null : $may;
+		}
 		return 'option' === $kind ? null : 'kind';
 	}
 

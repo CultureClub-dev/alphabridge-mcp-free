@@ -85,12 +85,12 @@ return array(
 		),
 		'post_type:wpcf7_contact_form'   => array(
 			'why'  => 'A form of Contact Form 7 6.2.7 is a post of its type with its contents in seven fields (includes/contact-form.php, WPCF7_ContactForm::save()); only a writer registered for the type writes it.',
-			'plugin' => array( array( 'includes/sync/class-sync-kinds.php', 76, "'post_type:wpcf7_contact_form'" ) ),
+			'plugin' => array( array( 'includes/sync/class-sync-kinds.php', 77, "'post_type:wpcf7_contact_form'" ) ),
 			'plan' => 'Formulare von Contact Form 7 (Steuerung, 29.12.2026)',
 		),
 		'post_type:wpforms'              => array(
 			'why'  => 'A form of WPForms Lite 2.0.6 is a post of its type with its contents as JSON in post_content (includes/class-form.php, WPForms_Form_Handler::update()); only a writer registered for the type writes it.',
-			'plugin' => array( array( 'includes/sync/class-sync-kinds.php', 77, "'post_type:wpforms'" ) ),
+			'plugin' => array( array( 'includes/sync/class-sync-kinds.php', 78, "'post_type:wpforms'" ) ),
 			'plan' => 'Formulare von WPForms Lite (Steuerung, 29.12.2026)',
 		),
 		'post_type:wp_font_family'       => array(
@@ -213,6 +213,11 @@ return array(
 			'why'  => 'The fields a table names of the rows of Yoast SEO and Rank Math: one object per plugin that goes and one that stays; the rows themselves stay with the option kind.',
 			'plugin' => array( array( 'includes/sync/class-sync-plugin-settings.php', 54, 'const PLUGINS = array(' ) ),
 			'plan' => 'auftrag-bau-seo-einstellungen.md, «Der Weg»',
+		),
+		'translations:*'                 => array(
+			'why'  => 'The texts of one language a person translated by hand with TranslatePress, in 16 bundles by the key of their originals; the kind reads five columns of that table and no other row of the plugin.',
+			'plugin' => array( array( 'includes/sync/class-sync-translations.php', 49, 'const BUNDLES = array(' ) ),
+			'plan' => 'auftrag-bau-l7-2.md, Regeln 1 bis 4',
 		),
 		'theme_mod:nav_menu_locations'   => array(
 			'why'  => 'The menu positions are a field of the theme mods that the menu screen writes: they go with the menu kind.',

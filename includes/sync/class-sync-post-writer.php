@@ -181,6 +181,28 @@ class AB_MCP_Sync_Post_Writer {
 		return in_array( $type, self::TYPES, true ) || AB_MCP_Sync_Types::goes( $type );
 	}
 
+	/** @var string The type of an entry the way back takes out of the trash in this request though nothing writes it any more (lets_back()); '' for none. */
+	private static $back = '';
+
+	/**
+	 * Let the way back take an entry of a type of its own out of the trash where
+	 * nothing writes its type any more, as its plugin or AlphaBridge Pro is off
+	 * (AB_MCP_Sync_Engine::writer_of()): a step laid it there by its row alone, and
+	 * by its row it comes back. Where its plugin is off, the type is known for the
+	 * rest of this request alone, to no visitor, with the rights of a post.
+	 *
+	 * @param string $type Its type.
+	 */
+	public static function lets_back( $type ) {
+		if ( '' === $type || null !== AB_MCP_Sync_Engine::writer( 'post', $type ) ) {
+			return;
+		}
+		if ( ! post_type_exists( $type ) ) {
+			register_post_type( $type, array( 'public' => false ) );
+		}
+		self::$back = $type;
+	}
+
 	/** The calls of the way into the trash (the seam of T2-P4); only the tests put another object here. */
 	private static $naht_sync_post_trash = null;
 
@@ -433,7 +455,7 @@ class AB_MCP_Sync_Post_Writer {
 	 */
 	private static function type_refusal( array $backup, array $here ) {
 		foreach ( array_merge( $backup, array_filter( $here, static fn( $type ) => null !== $type ) ) as $type ) {
-			if ( 'attachment' !== $type && ! in_array( $type, static::types(), true ) ) {
+			if ( 'attachment' !== $type && ! in_array( $type, static::types(), true ) && ( '' === self::$back || $type !== self::$back ) ) {
 				return (string) self::plan_lock( array( 'subtype' => is_scalar( $type ) ? (string) $type : '' ), false, static fn( $reason, $stage ) => $reason );
 			}
 		}
@@ -1275,7 +1297,8 @@ class AB_MCP_Sync_Post_Writer {
 			$taxonomies[] = (string) $term['taxonomy'];
 		}
 		foreach ( array_unique( $taxonomies ) as $taxonomy ) {
-			if ( ! taxonomy_exists( $taxonomy ) ) {
+			// Of an entry of a type of its own also one that is none of its type here: nobody would see it there.
+			if ( ! taxonomy_exists( $taxonomy ) || ( AB_MCP_Sync_Types::goes( $type ) && ! empty( $prepared['terms'][ $taxonomy ] ) && AB_MCP_Sync_Types::terms( $taxonomy ) && ! is_object_in_taxonomy( $type, $taxonomy ) ) ) {
 				/* translators: %s: a taxonomy. */
 				return self::locked( 'post:taxonomy_rule', sprintf( __( 'The taxonomy %s is not registered on this site.', 'alphabridge-mcp' ), $taxonomy ) );
 			}
@@ -1732,8 +1755,8 @@ class AB_MCP_Sync_Post_Writer {
 	/**
 	 * Whether the step makes a draft and publishes (or schedules) it only as
 	 * its last part, once every other part reads as its target: a new post or
-	 * page (TYPES of this class, never those of a subclass) whose target is
-	 * publish or future. Until then no visitor sees it. So is a new form of
+	 * page, or an entry taken like one (like_a_page(), never another type of a
+	 * subclass), whose target is publish or future. Until then no visitor sees it. So is a new form of
 	 * WPForms, whatever its target, since its content names its own number, which
 	 * it only has once its row is there: the one call that publishes it writes
 	 * that number with it (STATUS), so no visitor ever sees it with another.
@@ -1744,7 +1767,7 @@ class AB_MCP_Sync_Post_Writer {
 	 */
 	public static function draft_first( array $prepared, $current ) {
 		$type = $prepared['type'] ?? '';
-		return ! is_array( $current ) && ( AB_MCP_Sync_Forms::WPFORMS === $type || ( in_array( $type, self::TYPES, true ) && in_array( $prepared['status'] ?? '', array( 'publish', 'future' ), true ) ) );
+		return ! is_array( $current ) && ( AB_MCP_Sync_Forms::WPFORMS === $type || ( in_array( $prepared['status'] ?? '', array( 'publish', 'future' ), true ) && self::like_a_page( $type ) ) );
 	}
 
 	/**
@@ -2717,9 +2740,9 @@ class AB_MCP_Sync_Post_Writer {
 	 * Whether the way back lays a new object of a run into the trash of this
 	 * site instead of leaving it as a rest (decision 3C of Thomas, 13.12.2026,
 	 * for the way back of every run: his word «a», 15.12.2026;
-	 * AB_MCP_Sync_Revert::new_will()): only a post or a page (the types of
-	 * this class, self::TYPES, never those of a subclass), and only on a site
-	 * that keeps a trash.
+	 * AB_MCP_Sync_Revert::new_will()): only a post or a page, or an entry taken
+	 * like one (like_a_page(), never another type of a subclass), and only on a
+	 * site that keeps a trash.
 	 * Anything that does not read so answers false: a rest.
 	 *
 	 * @param array $object The object of the journal of the step.
@@ -2727,11 +2750,11 @@ class AB_MCP_Sync_Post_Writer {
 	 */
 	public static function trashes( array $object ) {
 		$type = isset( $object['identity']['post_type'] ) ? (string) $object['identity']['post_type'] : '';
-		return 'post' === ( $object['kind'] ?? '' ) && in_array( $type, self::TYPES, true ) && self::trash_calls()->has_trash();
+		return 'post' === ( $object['kind'] ?? '' ) && self::like_a_page( $type ) && self::trash_calls()->has_trash();
 	}
 
 	/**
-	 * A new post or page of a run into the trash of this site
+	 * A new post or page of a run, or an entry taken like one, into the trash of this site
 	 * (T2-P4; AB_MCP_Sync_Engine::take_out() asks it under the lock of the
 	 * step, the post checked against the target of its step right before,
 	 * by the contract of take_out() there): nothing where the account of the
@@ -2762,7 +2785,7 @@ class AB_MCP_Sync_Post_Writer {
 	public static function trash_out( $live_id, array $journal, array $backup, callable $keep ) {
 		unset( $backup );
 		$now = self::current( $live_id );
-		if ( ! is_array( $now ) || ! in_array( $now['row']['post_type'], self::TYPES, true ) || 'trash' === $now['row']['post_status'] ) {
+		if ( ! is_array( $now ) || ! self::like_a_page( $now['row']['post_type'] ) || 'trash' === $now['row']['post_status'] ) {
 			return __( 'It does not read whole as a post or a page outside the trash, so it is not laid into the trash.', 'alphabridge-mcp' );
 		}
 		if ( ! current_user_can( 'delete_post', (int) $live_id ) ) {

@@ -178,7 +178,7 @@ e('export-rights-attachment', 'withheld(): an attachment by the rule of the cont
 
 # ------------------------------------------ the canonical form of an attachment
 e('kind-registered', 'CLASSES: the kind attachment is a kind of the database', DK,
-  ", 'AB_MCP_Sync_Kind_Option', 'AB_MCP_Sync_Kind_Attachment', 'AB_MCP_Sync_Kind_Plugin_Settings' );", ", 'AB_MCP_Sync_Kind_Option', 'AB_MCP_Sync_Kind_Plugin_Settings' );", 'kinds', U_KINDS)
+  ", 'AB_MCP_Sync_Kind_Option', 'AB_MCP_Sync_Kind_Attachment', 'AB_MCP_Sync_Kind_Plugin_Settings', 'AB_MCP_Sync_Kind_Translations' );", ", 'AB_MCP_Sync_Kind_Option', 'AB_MCP_Sync_Kind_Plugin_Settings', 'AB_MCP_Sync_Kind_Translations' );", 'kinds', U_KINDS)
 e('kind-weak-parent', 'attachment_of(): the parent of an attachment is a weak reference', DK,
   "\t\t\t'row'   => self::row_form( $row, $ctx, $acc, 'weak' ),", "\t\t\t'row'   => self::row_form( $row, $ctx, $acc ),", 'it', NORMAL)
 e('kind-files', 'attachment_of(): the file list is part of the form', DK,

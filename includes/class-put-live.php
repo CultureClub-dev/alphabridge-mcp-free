@@ -252,6 +252,9 @@ final class AB_MCP_Put_Live {
 	 */
 	const KEEPS = 'keeps';
 
+	/** words of the question where the copy sends what a person translated there, but some of its translations stay. */
+	const SOME = 'some';
+
 	/**
 	 * The key of listed() of the entrance under which it names the menus the
 	 * list has a sentence of its own for, each by its key as in put of
@@ -445,17 +448,23 @@ final class AB_MCP_Put_Live {
 	 * interruption (past()): the form that carries it has no mark, so the page
 	 * never sends it by itself.
 	 *
-	 * @param string      $do        '', go, cancel, anew or checked.
+	 * texts makes what a person translated on the copy go where this site has
+	 * another translation, of one language, and begins anew with its question
+	 * (AB_MCP_Sync_Translations::release()); its print is that of the question,
+	 * or of the report the list of what stays is of (print_of()).
+	 *
+	 * @param string      $do        '', go, cancel, anew, checked or texts.
 	 * @param string      $print     The print of the question the card showed, or of the interruption ('' for the click).
 	 * @param bool        $confirmed True only after the nonce of the form was checked.
 	 * @param object|null $fetcher   The fetcher of the fetching (AB_MCP_Sync_Pickup::begin()); null for that of production.
+	 * @param string      $language  The language of texts.
 	 * @return string|WP_Error What the card says once ('' where its state says it).
 	 */
-	public static function step( $do, $print, $confirmed, $fetcher = null ) {
+	public static function step( $do, $print, $confirmed, $fetcher = null, $language = '' ) {
 		return self::gated(
 			$confirmed,
-			static function () use ( $do, $print, $fetcher ) {
-				$said = self::locked( (string) $do, (string) $print, $fetcher );
+			static function () use ( $do, $print, $fetcher, $language ) {
+				$said = self::locked( (string) $do, (string) $print, $fetcher, (string) $language );
 				self::came_through();
 				return $said;
 			}
@@ -727,7 +736,7 @@ final class AB_MCP_Put_Live {
 	 * @param object|null $fetcher See step().
 	 * @return string|WP_Error
 	 */
-	private static function locked( $do, $print, $fetcher ) {
+	private static function locked( $do, $print, $fetcher, $language = '' ) {
 		$me      = (int) get_current_user_id();
 		$entries = self::entries();
 		foreach ( $entries as $one ) {
@@ -747,7 +756,11 @@ final class AB_MCP_Put_Live {
 			return self::stale();
 		}
 		if ( 'cancel' === $do ) {
-			// «Cancel» ends the question without a run.
+			// «Cancel» ends the question without a run, and with it what the button under the sentence on translations chose.
+			$back = array() === (array) $e['chosen'] ? true : AB_MCP_Sync_Translations::withdraw( (string) ( AB_MCP_Sync_Anchor::active()['source_id'] ?? '' ), (array) $e['chosen'] );
+			if ( is_wp_error( $back ) ) {
+				return $back;
+			}
 			unset( $entries[ $at ] );
 			self::save( $entries );
 			return '';
@@ -757,7 +770,20 @@ final class AB_MCP_Put_Live {
 			return self::goes_back( $goes );
 		}
 		if ( 'go' === $do ) {
-			return self::yes( $entries, $at, $print, $undos ? null : static fn( array $entries, array $late ) => self::anew( $entries, $fetcher, $late ) );
+			return self::yes( $entries, $at, $print, $undos ? null : static fn( array $entries, array $late ) => self::anew( $entries, $fetcher, $late + array( 'chosen' => (array) ( $e['chosen'] ?? array() ) ) ) );
+		}
+		$chosen = null !== $e && in_array( $e['phase'], array( 'check', 'confirm' ), true ) ? (array) $e['chosen'] : array();
+		if ( 'texts' === $do ) {
+			$released = self::released( $undos ? null : $entries, $at, $print, $language );
+			if ( ! is_array( $released ) ) {
+				return $released;
+			}
+			foreach ( $released as $ref => $texts ) {
+				foreach ( $texts as $key => $one ) {
+					// Of one chosen twice what was before the first time.
+					$chosen[ $ref ][ $key ] = isset( $chosen[ $ref ][ $key ] ) ? array( $chosen[ $ref ][ $key ][0], $one[1] ) : $one;
+				}
+			}
 		}
 		if ( $undos ) {
 			// While an Undo of the person goes on, no click begins a round and
@@ -789,7 +815,7 @@ final class AB_MCP_Put_Live {
 		if ( null !== $e && 'check' === $e['phase'] && ! self::rests( $e ) ) {
 			return self::check( $entries, $at, $fetcher, false );
 		}
-		if ( null !== $e && 'confirm' === $e['phase'] && 'anew' !== $do && ! self::rests( $e ) ) {
+		if ( null !== $e && 'confirm' === $e['phase'] && ! in_array( $do, array( 'anew', 'texts' ), true ) && ! self::rests( $e ) ) {
 			// The question stands: only «Yes» or «Cancel» go on.
 			return '';
 		}
@@ -798,7 +824,43 @@ final class AB_MCP_Put_Live {
 		if ( null !== $e && in_array( $e['phase'], array( 'check', 'confirm' ), true ) ) {
 			unset( $entries[ $at ] );
 		}
-		return self::anew( $entries, $fetcher );
+		return self::anew( $entries, $fetcher, array() === $chosen ? array() : array( 'chosen' => $chosen ) );
+	}
+
+	/**
+	 * The print of a report, to which the button of the list of what stays is
+	 * bound where no question stands.
+	 *
+	 * @param mixed $report_id The report.
+	 * @return string
+	 */
+	public static function print_of( $report_id ) {
+		return hash( 'sha256', 'report|' . (string) $report_id );
+	}
+
+	/**
+	 * What a person translated on the copy goes from now on where this site has
+	 * another translation, or none any more: only what the page showed so, by
+	 * the print of its question or of its report, and while no click goes on.
+	 *
+	 * @param array[]|null $entries  The entries; null while an «Undo» goes on.
+	 * @param int|null     $at       The newest of the person.
+	 * @param string       $print    The print.
+	 * @param string       $language The language.
+	 * @return array|string|WP_Error What AB_MCP_Sync_Translations::release() gives, or what the card says.
+	 */
+	private static function released( $entries, $at, $print, $language ) {
+		$e    = null === $entries || null === $at ? null : $entries[ $at ];
+		$asks = null !== $e && 'confirm' === $e['phase'];
+		if ( null === $entries || '' === $print || ! AB_MCP_Sync_Translations::taken_here() || ( null !== $e && in_array( $e['phase'], array( 'check', 'take' ), true ) ) ) {
+			return self::stale();
+		}
+		$in = self::entrance( null === $e ? array() : $e );
+		$id = is_array( $in ) && ! empty( $in['report']['done'] ) ? (string) $in['report']['report_id'] : '';
+		if ( '' === $id || ! ( hash_equals( self::print_of( $id ), $print ) || ( $asks && hash_equals( (string) $e['print'], $print ) && (string) $e['report_id'] === $id ) ) ) {
+			return self::stale();
+		}
+		return AB_MCP_Sync_Translations::release( $id, (string) ( AB_MCP_Sync_Anchor::active()['source_id'] ?? '' ), $language );
 	}
 
 	/**
@@ -1451,7 +1513,10 @@ final class AB_MCP_Put_Live {
 	 * it failed alone says nothing. Nor did one write that only staged the
 	 * files of a unit of code, away from the site: only where the step says so
 	 * itself, in its result (staged) or its journal (the op of its unit); its
-	 * swap is a step of its own. Reads only.
+	 * swap is a step of its own. Nor did a swap whose old version went back at
+	 * once, proved there (back; AB_MCP_Transfer_Held::BROKE), but for one after
+	 * which the site still ended in an error (down): what it left in the database
+	 * is not nothing, and the undo of an older click would not mend it. Reads only.
 	 *
 	 * @param int  $run_id  The run.
 	 * @param bool $journal Whether a missing journal counts.
@@ -1465,7 +1530,8 @@ final class AB_MCP_Put_Live {
 		foreach ( $steps as $step ) {
 			$never  = $journal && 'failed' === ( $step['state'] ?? null ) && null === ( $step['parts'] ?? null );
 			$staged = isset( $step['result']['staged']['kind'], $step['result']['staged']['ref'] ) || 'stage' === ( $step['parts']['unit']['op'] ?? null );
-			$known  = ( $never || $staged ) && ! isset( $step['unread'] );
+			$back   = 'failed' === ( $step['state'] ?? null ) && ! empty( $step['result']['back'] ) && empty( $step['result']['down'] );
+			$known  = ( $never || $staged || $back ) && ! isset( $step['unread'] );
 			if ( 'write' === ( $step['op'] ?? null ) && ! $known && ! in_array( $step['state'] ?? null, array( 'planned', 'skipped' ), true ) ) {
 				return false;
 			}
@@ -2309,7 +2375,8 @@ final class AB_MCP_Put_Live {
 	/**
 	 * The parts of the round of a click with an entrance, as far as one
 	 * request goes (H1 of the probe K1): a fetching where one goes on or the
-	 * part before wrote; then the part where it stands: code and content one
+	 * part before wrote; then the part where it stands: code, texts (what a
+	 * person translated, AB_MCP_Sync_Translations) and content one
 	 * step of the entrance (never after a fetching in the same request),
 	 * the chain one piece (begun over the entrance fetched, or of the
 	 * question); a part with nothing to do is left out and the next goes on
@@ -2324,7 +2391,7 @@ final class AB_MCP_Put_Live {
 	 */
 	private static function pro_go( array $entries, $at, $fetcher, $in = null ) {
 		$fetched = false;
-		for ( $turn = 0; $turn < 6; $turn++ ) {
+		for ( $turn = 0; $turn < 7; $turn++ ) {
 			$e = $entries[ $at ];
 			if ( ! empty( $e['fetch'] ) || ! empty( $e['pro']['fetch'] ) ) {
 				if ( $fetched ) {
@@ -2405,7 +2472,7 @@ final class AB_MCP_Put_Live {
 				$entries[ $at ]    = $e;
 				continue;
 			}
-			if ( in_array( $part, array( 'code', 'content' ), true ) ) {
+			if ( in_array( $part, array( 'code', 'texts', 'content' ), true ) ) {
 				if ( $fetched ) {
 					// No step of a part after a fetching in the same request (H1).
 					break;
@@ -2533,7 +2600,9 @@ final class AB_MCP_Put_Live {
 			return 'stop';
 		}
 		if ( 'step' !== $said && ! $finish ) {
-			$e['pro']['part']  = 'code' === $part ? 'chain' : '';
+			// The translations before the pages, where the list has any: a page is never live without the one a person made for it.
+			$texts             = array() !== preg_grep( '/^' . AB_MCP_Sync_Translations::KIND . '\|/', array_map( 'strval', array_keys( (array) $e['pro']['list'] ) ) );
+			$e['pro']['part']  = array( 'code' => $texts ? 'texts' : 'chain', 'texts' => 'chain' )[ $part ] ?? '';
 			$e['pro']['fetch'] = 'wrote' === $said;
 		}
 		$entries[ $at ] = self::took( $e );
@@ -3107,10 +3176,10 @@ final class AB_MCP_Put_Live {
 		}
 		// The files of the translations that stay are one change, whether the click tried them or not.
 		$stay   = count( array_diff_key( $tried, $names ) ) + count( self::folded( array_intersect_key( $names, $tried ) + $left ) ) - count( self::folded( $left ) );
-		$stay  += count( array_diff_key( $open, $names, $counts ) ) + (int) ( null === $listed ? $going['stay'] : $listed['stay'] ) + (int) ( $put['wait'] ?? 0 ) - $less;
+		$stay  += self::each( array_diff_key( $open, $names, $counts ) ) + (int) ( null === $listed ? $going['stay'] : $listed['stay'] ) + (int) ( $put['wait'] ?? 0 ) - $less;
 		return array(
-			'n'      => count( $goes ) - count( $tried ) + $stay,
-			'goes'   => count( $goes ) - count( $tried ),
+			'n'      => self::each( array_diff_key( $goes, $tried ) ) + $stay,
+			'goes'   => self::each( array_diff_key( $goes, $tried ) ),
 			'live'   => count( $live ),
 			'ended'  => $ended,
 			'listed' => array() !== $list,
@@ -3141,7 +3210,8 @@ final class AB_MCP_Put_Live {
 	 * What stays on the copy, with the files of the translations as one change:
 	 * WordPress brings hundreds of them with one plugin, and no person knows
 	 * one by its name. files, how many they are. Without an entrance those
-	 * AlphaBridge Pro takes are another one, as their sentence is.
+	 * AlphaBridge Pro takes are another one, as their sentence is. So are the
+	 * texts of a language a person translated, with how many they are (n).
 	 *
 	 * @param array[] $names As the names of unpaired(), by key.
 	 * @param array   $goes  By key what does not stay: left as it is.
@@ -3150,6 +3220,12 @@ final class AB_MCP_Put_Live {
 	private static function folded( array $names, array $goes = array() ) {
 		$out = array();
 		foreach ( $names as $key => $one ) {
+			$language = AB_MCP_Sync_Translations::language_of( $key );
+			if ( '' !== $language ) {
+				$key         = self::key( AB_MCP_Sync_Translations::KIND, ( isset( $goes[ $key ] ) ? "\0" : "\0\0" ) . $language );
+				$out[ $key ] = array( 'n' => (int) ( $one['n'] ?? 0 ) + (int) ( $out[ $key ]['n'] ?? 0 ) ) + $one;
+				continue;
+			}
 			if ( 'language' !== ( $one['kind'] ?? null ) || isset( $goes[ $key ] ) ) {
 				$out[ $key ] = $one;
 				continue;
@@ -3598,7 +3674,7 @@ final class AB_MCP_Put_Live {
 			$e['pro']['seen'][ $id ] = true;
 			$e['pro']['took']       += $keys;
 			$e['pro']['held']        = self::held_of( $id ) + (array) ( $e['pro']['held'] ?? array() );
-			$e['pro']['left']        = self::refused_units( $id ) + (array) ( $e['pro']['left'] ?? array() );
+			$e['pro']['left']        = array_fill_keys( array_keys( self::refused_units( $id ) ), true ) + (array) ( $e['pro']['left'] ?? array() );
 			$e['pro']['fell']        = self::fell_of( $id ) + (array) ( $e['pro']['fell'] ?? array() );
 			$e                       = self::judged( $e, $id );
 		}
@@ -3611,7 +3687,8 @@ final class AB_MCP_Put_Live {
 	 * (AB_MCP_Transfer_Held::NAVIGATION, UNPUBLISHED, VERSION and UNOFFERED; a plugin of a form or a
 	 * popup that does not run here, AB_MCP_Sync_Forms::PLUGINS; its language, AB_MCP_Sync_Languages), by key, as why()
 	 * there. The settings of the home page go together or not at all, so what
-	 * holds one of them holds the three. Reads only.
+	 * holds one of them holds the three. Beside them each unit of code whose old
+	 * version went back at once (BROKE there, refused_units()). Reads only.
 	 *
 	 * @param int $run_id The run.
 	 * @return array<string,array{lock:string,facts:array}>
@@ -3619,7 +3696,13 @@ final class AB_MCP_Put_Live {
 	private static function held_of( $run_id ) {
 		$steps = AB_MCP_Sync_Run::steps( (int) $run_id );
 		$check = is_array( $steps ) ? array_column( $steps, 'result', 'op' )['check'] ?? null : null;
-		$out   = array();
+		$out   = array_fill_keys(
+			array_keys( self::refused_units( $run_id ), AB_MCP_Transfer_Held::BROKE, true ),
+			array(
+				'lock'  => AB_MCP_Transfer_Held::BROKE,
+				'facts' => array(),
+			)
+		);
 		foreach ( (array) ( $check['findings'] ?? array() ) as $one ) {
 			$lock = (string) ( $one['lock'] ?? '' );
 			$refs = array(
@@ -3642,13 +3725,13 @@ final class AB_MCP_Put_Live {
 	}
 
 	/**
-	 * The units of code a run of the entrance refused, by key: a step of the
-	 * unit failed or was left out with the code of its refusal; not one another
+	 * The units of code a run of the entrance refused, by key, each with the
+	 * code of its refusal: a step of the unit failed or was left out with it; not one another
 	 * round can lift (ROUND_AGAIN, and a reading the time of a call ran out for:
 	 * its code begins as an option does, so no constant holds it). Reads only.
 	 *
 	 * @param int $run_id The run.
-	 * @return array<string,true>
+	 * @return array<string,string>
 	 */
 	private static function refused_units( $run_id ) {
 		$run   = AB_MCP_Sync_Run::get( (int) $run_id );
@@ -3661,7 +3744,7 @@ final class AB_MCP_Put_Live {
 			$code = (string) ( $step['result']['code'] ?? '' );
 			if ( isset( $unit['kind'], $unit['ref'] ) && in_array( $step['state'], array( 'failed', 'skipped' ), true ) && '' !== $code && ! in_array( $code, $again, true ) ) {
 				// The switch of the theme stands in the list by a key of its own, not by the theme.
-				$out[ 'theme_choice' === ( $unit['unit_op'] ?? null ) ? AB_MCP_Put_Live_Theme::CHOICE : self::key( (string) $unit['kind'], (string) $unit['ref'] ) ] = true;
+				$out[ 'theme_choice' === ( $unit['unit_op'] ?? null ) ? AB_MCP_Put_Live_Theme::CHOICE : self::key( (string) $unit['kind'], (string) $unit['ref'] ) ] = $code;
 			}
 		}
 		return $out;
@@ -3781,7 +3864,9 @@ final class AB_MCP_Put_Live {
 			return min( (int) $e['count']['n'], count( array_intersect_key( (array) $e['took'], (array) $e['goal'] ) ) );
 		}
 		$took = (array) $e['took'] + (array) $e['pro']['took'];
-		return min( (int) $e['count']['n'] + self::listed_more( $e ), count( array_intersect_key( $took, (array) $e['goal'] + (array) $e['pro']['list'] ) ) );
+		$all  = (array) $e['goal'] + (array) $e['pro']['list'];
+		// The translations of a language are live once the last bundle of them is.
+		return min( (int) $e['count']['n'] + self::listed_more( $e ), self::each( $all ) - self::each( array_diff_key( $all, $took ) ) );
 	}
 
 	/**
@@ -3812,7 +3897,24 @@ final class AB_MCP_Put_Live {
 	 * @return int
 	 */
 	private static function listed_more( array $e ) {
-		return is_array( $e['pro'] ) ? count( array_diff_key( (array) $e['pro']['list'], (array) $e['goal'] ) ) : 0;
+		return is_array( $e['pro'] ) ? self::each( array_diff_key( (array) $e['pro']['list'], (array) $e['goal'] ) ) : 0;
+	}
+
+	/**
+	 * How many changes these are for a person: the translations of a language
+	 * are one, in however many bundles they go.
+	 *
+	 * @param array $of By key.
+	 * @return int
+	 */
+	private static function each( array $of ) {
+		$out = array();
+		foreach ( $of as $key => $any ) {
+			$language = AB_MCP_Sync_Translations::language_of( $key );
+
+			$out[ '' === $language ? $key : AB_MCP_Sync_Translations::KIND . '|' . $language ] = true;
+		}
+		return count( $out );
 	}
 
 	/**
@@ -3824,7 +3926,7 @@ final class AB_MCP_Put_Live {
 	 * @return int
 	 */
 	private static function went( array $e ) {
-		$done = is_array( $e['pro'] ) ? count( (array) $e['pro']['took'] ) : 0;
+		$done = is_array( $e['pro'] ) ? self::each( (array) $e['pro']['took'] ) : 0;
 		foreach ( AB_MCP_Transfer_All::put_chains( (string) $e['id'] ) as $chain ) {
 			$done += (int) $chain['done'] + (int) $chain['live'];
 		}
@@ -3923,6 +4025,14 @@ final class AB_MCP_Put_Live {
 		$list                = array_diff_key( $list, $front );
 		$groups['settings'] -= min( $groups['settings'], count( $front ) );
 		$stay  = null === $quiet || null === $going ? (int) ( $said['stay'] ?? 0 ) + (int) ( $going['held'] ?? 0 ) : count( self::folded( self::without_struck( array_diff_key( (array) ( $put['names'] ?? array() ), $going['goes'], $going['brought'], $list, $quiet ) ) ) ) - (int) ( $put['wait'] ?? 0 );
+		// How many texts a person translated go, by their language.
+		$texts = array();
+		foreach ( $list as $key => $one ) {
+			$language = AB_MCP_Sync_Translations::language_of( $key );
+			if ( '' !== $language && (int) ( $one['texts'] ?? 0 ) > 0 ) {
+				$texts[ $language ] = (int) $one['texts'] + ( $texts[ $language ] ?? 0 );
+			}
+		}
 		$names = static fn( $of ): array => array_values( array_filter( array_map( 'strval', array_filter( is_array( $of ) ? $of : array(), 'is_scalar' ) ), 'strlen' ) );
 		return array(
 			'list'   => $list,
@@ -3934,6 +4044,7 @@ final class AB_MCP_Put_Live {
 			'theme'  => $names( $said['theme'] ?? null ),
 			// The plugins whose settings go, by their folders.
 			'of'     => array_values( array_map( static fn( $key ): string => explode( '|', (string) $key, 2 )[1], array_filter( array_keys( $list ), static fn( $key ): bool => 0 === strpos( (string) $key, 'plugin_settings|' ) ) ) ),
+			'texts'  => $texts,
 			self::BOTH => max( 0, (int) ( $said[ self::BOTH ] ?? 0 ) - count( array_filter( array_column( $front, self::BOTH ) ) ) ),
 			self::QUIET => (array) $quiet,
 			self::KEEPS => $keeps,
@@ -4264,8 +4375,11 @@ final class AB_MCP_Put_Live {
 	 * (trash_said()): each page and post removed on the copy with its line and
 	 * why it stays; forms, where the messages of each form that goes go
 	 * (AB_MCP_Sync_Forms::mails()); off, the names of the plugins that are off
-	 * on the copy and run on here; words, only where text goes and its
-	 * translations stay (AB_MCP_Sync_Languages::translates_pages()); binds, the
+	 * on the copy and run on here; words, true where text goes and its
+	 * translations stay (AB_MCP_Sync_Languages::translates_pages()), and SOME
+	 * where the copy sends what a person translated, but not all it has; apart,
+	 * of each language how many translations stay as this site has another one,
+	 * with the keys of the first; binds, the
 	 * same and everything it says without the report (binds()). Null without a done report.
 	 *
 	 * @param array|null $in The entrance of the person.
@@ -4334,8 +4448,14 @@ final class AB_MCP_Put_Live {
 		$out['off']   = array_values( array_diff( AB_MCP_Transfer_View::plugin_names( $off ), (array) ( $listed['off'] ?? array() ) ) );
 		// Text goes, and the translations of it do not. Only then, so that on every other website the question and its print stay as they were.
 		$texts = array_filter( $going['goes'] + $going['brought'] + array_filter( $list, static fn( $one ): bool => self::TRASH !== ( $one[ self::LINE ] ?? null ) ), static fn( $key ): bool => in_array( explode( '|', (string) $key, 2 )[0], array( 'post', 'term', 'menu_item', 'widget_area' ), true ) || in_array( (string) $key, array( 'option|blogname', 'option|blogdescription' ), true ), ARRAY_FILTER_USE_KEY );
-		if ( array() !== $texts && AB_MCP_Sync_Languages::translates_pages() ) {
-			$out['words'] = true;
+		$tells = $put['texts'] ?? null;
+		if ( null === $tells ? array() !== $texts && AB_MCP_Sync_Languages::translates_pages() : $tells['held'] || $tells['lacks'] || ( $tells['machine'] && array() !== $texts ) ) {
+			$out['words'] = null === $tells ? true : self::SOME;
+		}
+		foreach ( (array) ( $put['names'] ?? array() ) as $one ) {
+			if ( 'texts' === ( $one['why'] ?? null ) ) {
+				$out['apart'][ $one['ref'] ] = array_intersect_key( $one, array_flip( array( 'n', 'keys' ) ) );
+			}
 		}
 		// What the click leaves on the copy, as the card and the list say it.
 		$left         = (array) self::remains( $in, array(), $listed );
@@ -4368,7 +4488,8 @@ final class AB_MCP_Put_Live {
 		$printed      = array() === $out['trash'] ? $printed : array_merge( $printed, array( $out['trash'] ) );
 		$printed      = array() === $out['forms'] ? $printed : array_merge( $printed, array( $out['forms'] ) );
 		$printed      = array() === $out['off'] ? $printed : array_merge( $printed, array( 'off' => $out['off'] ) );
-		$printed      = empty( $out['words'] ) ? $printed : array_merge( $printed, array( 'words' => true ) );
+		$printed      = empty( $out['words'] ) ? $printed : array_merge( $printed, array( 'words' => $out['words'] ) );
+		$printed      = empty( $out['apart'] ) ? $printed : array_merge( $printed, array( 'apart' => $out['apart'] ) );
 		$printed      = null === $out['pro'] ? $printed : array_merge( $printed, array( hash( 'sha256', (string) wp_json_encode( $out['pro']['list'] ) ) ) );
 		$out['print'] = hash( 'sha256', (string) wp_json_encode( $printed ) );
 		return $out;
@@ -5140,6 +5261,8 @@ final class AB_MCP_Put_Live {
 			'binds'     => '',
 			'late'      => '',
 			'yes'       => '',
+			// What the button under the sentence on translations changed, as long as its question stands (AB_MCP_Sync_Translations::release()).
+			'chosen'    => array(),
 			'pro'       => null,
 		);
 	}
@@ -5406,9 +5529,10 @@ final class AB_MCP_Put_Live {
 			'trash'  => (array) $e['trash'],
 			'forms'  => (array) ( $e['forms'] ?? array() ),
 			'off'    => (array) ( $e['off'] ?? array() ),
-			'words'  => ! empty( $e['words'] ),
+			'words'  => $e['words'] ?? false,
+			'apart'  => (array) ( $e['apart'] ?? array() ),
 			'switch' => self::switched( $e, $in ),
-			'pro'    => is_array( $e['pro'] ) ? array_intersect_key( $e['pro'], array_flip( array( 'groups', 'new', 'gone', 'on', 'off', 'theme', 'of' ) ) ) : null,
+			'pro'    => is_array( $e['pro'] ) ? array_intersect_key( $e['pro'], array_flip( array( 'groups', 'new', 'gone', 'on', 'off', 'theme', 'of', 'texts' ) ) ) : null,
 			'taken'  => $taken,
 			'done'   => $done,
 			'named'  => array_values( (array) $e['named'] ),

@@ -57,7 +57,7 @@ add_action( 'admin_post_ab_mcp_put_live', static function () {
 			return ( new AlphaBridge\Tests\Integration\SyncPickupTestFetcher( array(), true ) )->get( str_replace( THE_COPY, AB_MCP_IT_Sites::url( 'b' ) . '/', (string) $url ), $args );
 		}
 	};
-	$said = AB_MCP_Put_Live::step( (string) ( $_POST['do'] ?? '' ), (string) ( $_POST['state'] ?? '' ), true, $fetcher );
+	$said = AB_MCP_Put_Live::step( (string) ( $_POST['do'] ?? '' ), (string) ( $_POST['state'] ?? '' ), true, $fetcher, (string) ( $_POST['language'] ?? '' ) );
 	wp_send_json( array( 'said' => is_wp_error( $said ) ? $said->get_error_message() : $said ) );
 }, 1 );
 PHP;

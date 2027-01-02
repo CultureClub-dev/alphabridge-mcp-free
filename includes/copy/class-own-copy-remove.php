@@ -68,6 +68,7 @@ final class AB_MCP_Own_Copy_Remove {
 	/** A line of a wp-config.php that says the prefix of the tables, and one that says the database: the value is the last part, where it is one. */
 	const PREFIX   = '/^[ \t]*\$table_prefix\s*=\s*(?:([\'"])([^\'"\\\\$]*)\1\s*;)?/m';
 	const DATABASE = '/^[ \t]*define\s*\(\s*[\'"]DB_NAME[\'"]\s*,\s*(?:([\'"])([^\'"\\\\$]*)\1\s*[,)])?/mi';
+	const SERVER   = '/^[ \t]*define\s*\(\s*[\'"]DB_HOST[\'"]\s*,\s*(?:([\'"])([^\'"\\\\$]*)\1\s*[,)])?/mi';
 
 	/**
 	 * Whether the copy may go now.
@@ -299,33 +300,46 @@ final class AB_MCP_Own_Copy_Remove {
 		if ( 0 === strpos( $text, self::GONE ) ) {
 			return self::closed( $order ) === $text;
 		}
-		$prefix = self::says( $text, self::PREFIX, $order['prefix'] );
-		$name   = false !== strpos( $text, "\ndefine( 'DB_NAME', " . var_export( DB_NAME, true ) . " );\n" ) ? true : self::says( $text, self::DATABASE, DB_NAME ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- as AB_MCP_Own_Copy_Config writes it.
-		if ( false === $prefix || false === $name ) {
-			return false;
-		}
-		return $prefix && $name ? true : null;
+		// On another server it is a site of its own as well, whatever its database is called there.
+		$is = array(
+			self::says( $text, self::PREFIX, $order['prefix'], 'table_prefix' ),
+			self::says( $text, self::DATABASE, DB_NAME, 'DB_NAME' ),
+			self::says( $text, self::SERVER, DB_HOST, 'DB_HOST' ),
+		);
+		return in_array( false, $is, true ) ? false : ( in_array( null, $is, true ) ? null : true );
 	}
 
 	/**
-	 * Whether a text gives this value, in upper or lower case: a server may
-	 * take both for the same.
+	 * Whether a text gives exactly this value. One server takes upper and lower
+	 * case for the same and another does not: the folder stays then.
 	 *
 	 * @param string $text Text of a wp-config.php.
-	 * @param string $line PREFIX or DATABASE.
+	 * @param string $line PREFIX, DATABASE or SERVER.
 	 * @param string $is   The value.
+	 * @param string $name Its name. Where the text has it a second time, in a
+	 *                     comment too, nothing here is proof: that one may count.
 	 * @return bool|null Null where it gives none, or not as a plain text, or
 	 *                   another one too.
 	 */
-	private static function says( $text, $line, $is ) {
+	private static function says( $text, $line, $is, $name ) {
+		// The line AB_MCP_Own_Copy_Config writes, whatever signs the value has.
+		$ours = self::PREFIX === $line ? "\n\$table_prefix = '$is';\n" : "\ndefine( '$name', " . var_export( $is, true ) . " );\n"; // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- as it writes it.
+		$word = '/\b' . $name . '\b/';
+		$all  = preg_match_all( $word, $text );
+		if ( false !== strpos( $text, $ours ) && preg_match_all( $word, $ours ) === $all ) {
+			return true;
+		}
 		preg_match_all( $line, $text, $found, PREG_PATTERN_ORDER | PREG_UNMATCHED_AS_NULL );
 		$same = array_map(
 			static function ( $value ) use ( $is ) {
-				return null === $value ? null : 0 === strcasecmp( $is, $value );
+				return null === $value ? null : $is === $value;
 			},
 			$found[2]
 		);
-		return array() === $same || in_array( null, $same, true ) || count( array_unique( $same ) ) > 1 ? null : $same[0];
+		if ( array() === $same || in_array( null, $same, true ) || count( array_unique( $same ) ) > 1 ) {
+			return null;
+		}
+		return $same[0] && 1 !== $all ? null : $same[0];
 	}
 
 	/**

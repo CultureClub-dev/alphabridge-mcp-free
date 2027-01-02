@@ -360,6 +360,10 @@ final class AB_MCP_Sync_Decision {
 			}
 			$s = self::lookup( $by['s'], $pair['kind'], $pair['staging_ref'] );
 			$l = self::lookup( $by['l'], $pair['kind'], $pair['live_ref'] );
+			// A bundle of translations only one of the two sites names is nothing a copy removed.
+			if ( AB_MCP_Sync_Translations::KIND === $pair['kind'] && ( null === $s || null === $l || null === AB_MCP_Sync_Translations::counted( $pair, $staging[ $s ], $live[ $l ] ) ) ) {
+				continue;
+			}
 			if ( null !== $s ) {
 				$taken['s'][ $s ] = true;
 			}
@@ -412,6 +416,7 @@ final class AB_MCP_Sync_Decision {
 		self::builder_locks( $items, $apart );
 		self::language_locks( $items, $language );
 		self::form_locks( $items, $forms, $on );
+		self::own_categories( $items );
 		self::graph( $items, $pairs );
 		// The verdict of each item as a piece of its own (the run of one
 		// piece, AB_MCP_Sync_Single), from the places the graph noted.
@@ -483,6 +488,9 @@ final class AB_MCP_Sync_Decision {
 		$b9 = null === $l && self::held_here( $pair, $ctx );
 		if ( $b9 && null !== $s && ! isset( $s['held'] ) ) {
 			$s = AB_MCP_Sync_Proposal::reduced( $s, 'credential_name' );
+		}
+		if ( AB_MCP_Sync_Translations::KIND === $pair['kind'] ) {
+			return self::texts_item( $pair, $s, $l );
 		}
 		$subtype = self::subtype( null !== $l ? $l : $s );
 		$ss      = self::side_state( 's', $s, $pair, $pair['base_staging'], $ctx, $subtype );
@@ -565,6 +573,36 @@ final class AB_MCP_Sync_Decision {
 			$item['back'] = self::comes_back( $pair, $s, $l, $ctx );
 		}
 		return self::table_result( $item, '3', $row, null );
+	}
+
+	/**
+	 * The item of a bundle of translations: taken over where at least one of
+	 * its texts goes, else nothing is done; never a choice, for each text is
+	 * decided alone (AB_MCP_Sync_Translations::compare()). Its entry says how
+	 * many go and how many stay (texts).
+	 *
+	 * @param array $pair Pair.
+	 * @param array $s    Its staging line.
+	 * @param array $l    Its line on this site.
+	 * @return array
+	 */
+	private static function texts_item( array $pair, array $s, array $l ) {
+		$is   = AB_MCP_Sync_Translations::counted( $pair, $s, $l );
+		$row  = $is['goes'] > 0 ? 2 : 1;
+		$item = array(
+			'kind'    => (string) $pair['kind'],
+			'subtype' => null,
+			's'       => $s,
+			'l'       => $l,
+			'pair'    => $pair,
+			'sides'   => array(
+				'staging' => self::TABLE[ $row ][0],
+				'live'    => self::TABLE[ $row ][1],
+			),
+			'b9'      => false,
+			'texts'   => $is,
+		);
+		return self::result( $item, self::TABLE[ $row ][2], '3', $row, self::TABLE[ $row ][3] );
 	}
 
 	/**
@@ -690,7 +728,9 @@ final class AB_MCP_Sync_Decision {
 	 * the staging site were not those of the one here
 	 * (AB_MCP_Sync_Start::name_before()): the one place that asks it, with a pair
 	 * of before and without; nor one of the site editor whose place another has
-	 * there now (again: made_again()). Its entry carries what this gives
+	 * there now (again: made_again()); nor an entry of a type that does not go
+	 * here or there, or that a visitor sent in (the lock post_type:* of either
+	 * line, which no post and no page has). Its entry carries what this gives
 	 * (trashed), where the entrance takes its kind, and of a page or post
 	 * always; that it goes says its action alone.
 	 *
@@ -702,7 +742,8 @@ final class AB_MCP_Sync_Decision {
 			return null;
 		}
 		if ( ! self::trashed( $item['s'] ) || null === $item['subtype'] || self::subtype( $item['s'] ) !== $item['subtype']
-			|| ! in_array( $item['pair']['base_origin'] ?? null, AB_MCP_Sync_Out::ORIGINS, true ) ) {
+			|| ! in_array( $item['pair']['base_origin'] ?? null, AB_MCP_Sync_Out::ORIGINS, true )
+			|| in_array( 'post_type:*', array_column( array_merge( (array) ( $item['s']['locks'] ?? array() ), (array) ( $item['l']['locks'] ?? array() ) ), 'key' ), true ) ) {
 			return null;
 		}
 		require_once __DIR__ . '/class-sync-start.php';
@@ -992,9 +1033,9 @@ final class AB_MCP_Sync_Decision {
 				$items[ $i ]['locks'][] = self::lock( 'custom_css:create' );
 			}
 			if ( 'post' === $item['kind'] && $writes ) {
-				// An entry goes where this site has it, as the type it has here; a new one stays as before, and so does one the copy turned into another type.
+				// An entry keeps the type it has here: one the copy turned into another type stays. A new one goes where the writer of its type makes one.
 				$types = array( $item['subtype'], $item['s']['identity']['post_type'] ?? $item['subtype'] );
-				if ( ( 'create' === $item['action'] || $types[0] !== $types[1] ) && array() !== array_filter( $types, array( 'AB_MCP_Sync_Types', 'goes' ) ) ) {
+				if ( array() !== array_filter( $types, array( 'AB_MCP_Sync_Types', 'goes' ) ) && ( $types[0] !== $types[1] || ( 'create' === $item['action'] && ! AB_MCP_Sync_Types::can( $types[0], 'new' ) ) ) ) {
 					$items[ $i ]['locks'][] = AB_MCP_Sync_Types::lock();
 				}
 			}
@@ -1048,6 +1089,51 @@ final class AB_MCP_Sync_Decision {
 			}
 			if ( $hit ) {
 				$items[ $i ]['locks'][] = self::lock( 'menu:remove_item' );
+			}
+		}
+	}
+
+	/**
+	 * An entry of a type of its own (AB_MCP_Sync_Types) stays whole where one of
+	 * its categories there is no longer the one of its pair here: this site gave it
+	 * another language, or put it under another parent, and the takeover does not
+	 * write it anew; or its taxonomy is none of this type here. In it the entry
+	 * would stand somewhere else than on the staging site, or nowhere. With an
+	 * AlphaBridge Pro whose writer takes no terms (AB_MCP_Sync_Types::terms()) all
+	 * is as before.
+	 *
+	 * @param array[] $items Items (changed in place), with every other lock.
+	 */
+	private static function own_categories( array &$items ) {
+		$at = array();
+		foreach ( $items as $i => $item ) {
+			if ( 'term' === $item['kind'] && null !== $item['pair'] && isset( $item['s']['ref'], $item['l']['ref'] ) ) {
+				$at[ (string) $item['s']['ref'] ] = $i;
+			}
+		}
+		$above = static fn( array $line ): string => (string) ( array_column( array_filter( (array) ( $line['refs'] ?? array() ), static fn( $ref ): bool => 'parent' === ( $ref['at'] ?? null ) ), 'id' )[0] ?? '' );
+		$moved = static function ( array $term ) use ( $items, $at, $above ): bool {
+			if ( AB_MCP_Sync_Languages::apart( $term['s']['identity']['language'] ?? '', $term['l']['identity']['language'] ?? '', 'term', array() ) ) {
+				return true;
+			}
+			if ( in_array( $term['action'], array( 'take_over', 'choose' ), true ) && array() === self::locks_of( $term ) ) {
+				return false;
+			}
+			$there = $above( $term['s'] );
+			$here  = '' === $there ? '' : (string) ( $items[ $at[ $there ] ?? -1 ]['l']['ref'] ?? '?' );
+			return $here !== $above( $term['l'] );
+		};
+		foreach ( $items as $i => $item ) {
+			if ( 'post' !== $item['kind'] || ! in_array( $item['action'], array( 'create', 'take_over', 'choose' ), true ) || ! AB_MCP_Sync_Types::goes( $item['subtype'] ) ) {
+				continue;
+			}
+			foreach ( (array) ( $item['s']['refs'] ?? array() ) as $ref ) {
+				$taxonomy = 0 === strpos( (string) ( $ref['at'] ?? '' ), 'term:' ) ? substr( $ref['at'], 5 ) : '';
+				$j        = $at[ (string) ( $ref['id'] ?? '' ) ] ?? null;
+				if ( AB_MCP_Sync_Types::terms( $taxonomy ) && ( ! is_object_in_taxonomy( $item['subtype'], $taxonomy ) || ( null !== $j && $moved( $items[ $j ] ) ) ) ) {
+					$items[ $i ]['locks'][] = self::lock( 'post:taxonomy_rule' );
+					break;
+				}
 			}
 		}
 	}
@@ -1940,7 +2026,7 @@ final class AB_MCP_Sync_Decision {
 		if ( isset( $item['single'] ) ) {
 			$out['single'] = $item['single'];
 		}
-		foreach ( array( 'trashed', 'gone', 'struck', 'anew', 'back', 'with', 'mixed', 'given', 'form', 'popup', 'plugins', 'silent', 'apart', 'language' ) as $field ) {
+		foreach ( array( 'trashed', 'gone', 'struck', 'anew', 'back', 'with', 'mixed', 'given', 'form', 'popup', 'plugins', 'silent', 'apart', 'language', 'texts' ) as $field ) {
 			if ( isset( $item[ $field ] ) ) {
 				$out[ $field ] = $item[ $field ];
 			}

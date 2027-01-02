@@ -1415,6 +1415,7 @@ final class SyncProposalTest extends TestCase {
 				'theme_mod'   => 'option',
 				'attachment'  => 'attachment',
 				'plugin_settings' => 'plugin_settings',
+				'translations' => 'translations',
 			),
 			AB_MCP_Sync_Proposal::db_kinds()
 		);

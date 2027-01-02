@@ -1466,6 +1466,22 @@ Ablehnung entsteht, nennt sie den Weg.
   dieser eine Beitrag schon vor dem Klick 500, hält der Klick trotzdem an und
   sagt, der Fehler müsse nichts mit den Änderungen zu tun haben; «Put this
   state live» geht danach weiter.
+- Gleich nach dem Tausch von Code, der läuft, fragt Pro dieselben vier
+  Adressen schon einmal (`AB_MCP_Sync_Engine::broken()`), jede nur, wenn sie
+  unmittelbar davor lief, und legt die alte Fassung zurück, wo eine
+  nachweislich mit einem Fehler endet (`code:broke`; Grenzen davon in
+  GRENZEN-CODE.md von Pro, G-5-65). Ein Fehler mit Datei zählt sofort, jeder
+  andere ab 500 nur, wenn er nach `PAUSE` nochmals kommt; 403, 503, ein Cache
+  und keine Antwort zählen nicht (`breaks()`). Der Lauf geht danach weiter und
+  schliesst `closed_findings`. Läuft auch die alte Fassung nicht oder gelingt
+  das Zurücklegen nicht (`down` am Schritt), hält er an.
+  Gemessen am 01.01.2027: Die neue Fassung lag rund eine halbe Sekunde auf
+  Live. Ruft eine Person in dieser Zeit `wp-login.php` oder wp-admin auf,
+  schickt WordPress die Mail «Your Site is Experiencing a Technical Issue»,
+  obwohl danach wieder alles läuft; die Testaufrufe selbst lösen keine aus.
+  Die Liste «Stayed on the copy» nennt den Grund, solange der Bericht des
+  Klicks gilt; nach einem neuen Abgleich bietet der Klick die Änderung wieder
+  an.
 - Das Fehlerlog (`wp-content/debug.log`) wird nicht mehr ganz gelesen
   (GitHub-Codex 4, P2: `file()` lud die ganze Datei, ein Log von 300 MiB
   beendete Prüfung und Lauf mit einem Fatal Error): die Gesamtvorprüfung
@@ -1486,7 +1502,11 @@ Ablehnung entsteht, nennt sie den Weg.
   hält der Lauf nur fest, ob eine davon ein Fatal Error ist, erkannt am
   Zeilenanfang, wie PHP ihn schreibt (`[Zeit] PHP Fatal error:` oder
   `PHP Parse error:`); bei einem rotierten Log nicht, weil die Zeile alt sein
-  kann. Ein Journal eines Laufs, der vor diesem Stand begann (Marke als
+  kann. Was ein sofort zurückgelegter Tausch hineinschrieb, zählt nicht: die
+  Spanne von vor der ersten Umbenennung bis nach dem letzten Testaufruf
+  (`log_spans()`). Schrieb in dieser Zeit etwas anderes einen Fehler, steht er
+  auch in der Spanne und fällt nicht auf. Ein Journal eines Laufs, der vor
+  diesem Stand begann (Marke als
   Zeilenzahl, `error_log_lines`), gibt den Befund «nicht markiert». Grenze:
   gelesen wird nur `wp-content/debug.log`; ein Log, das `WP_DEBUG_LOG` an
   einen anderen Ort schreibt, wird nicht verglichen (kein Befund), wie

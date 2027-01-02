@@ -1120,6 +1120,25 @@ final class AB_MCP_Sync_Proposal {
 	}
 
 	/**
+	 * The bundles of translations of this site as they are now
+	 * (AB_MCP_Sync_Translations::settle()), each with the context its texts are
+	 * known by.
+	 *
+	 * @param string[] $refs Their refs.
+	 * @return array<string,array>|WP_Error By ref.
+	 */
+	public static function bundles_now( array $refs ) {
+		$source = self::inventory_source();
+		$kind   = AB_MCP_Sync_Db_Kinds::for_pair( AB_MCP_Sync_Translations::KIND );
+		$out    = array();
+		foreach ( is_wp_error( $source ) || null === $kind ? array() : $refs as $ref ) {
+			$read = $kind->canonical( array( 'ref' => $ref, 'source' => $source ) );
+			$out += is_array( $read ) ? array( $ref => $read + array( 'ctx' => $source['ctx'] ) ) : array();
+		}
+		return is_wp_error( $source ) ? $source : $out;
+	}
+
+	/**
 	 * Store one part of the production inventory: its lines in files of at
 	 * most SLICE bytes, then the file that closes the part (its cursor, its
 	 * count of credentials with the kind and SHA-256 of the ref of each, the
@@ -1576,6 +1595,11 @@ final class AB_MCP_Sync_Proposal {
 	 * @return array entries (numbered), counts, paired, held (staging, live), subtypes.
 	 */
 	public static function match( array $staging, array $live, array $pairs, callable $complete, array $more = array() ) {
+		// A bundle of translations is nothing a person pairs, and one of a single site says nothing (AB_MCP_Sync_Translations).
+		$own     = static fn( array $one ): bool => AB_MCP_Sync_Translations::KIND !== ( $one['kind'] ?? null );
+		$staging = array_values( array_filter( $staging, $own ) );
+		$live    = array_values( array_filter( $live, $own ) );
+		$pairs   = array_values( array_filter( $pairs, $own ) );
 		$paired = self::paired( $pairs );
 		$sides  = array(
 			's' => self::items( $staging, 's', $paired['s'] ),
@@ -1865,6 +1889,9 @@ final class AB_MCP_Sync_Proposal {
 				break;
 			case 'plugin_settings':
 				$parts = array( $identity['plugin'] ?? null, ! empty( $identity['stays'] ) );
+				break;
+			case 'translations':
+				$parts = array( $identity['main'] ?? null, $identity['language'] ?? null, $identity['bundle'] ?? null );
 				break;
 			case 'option':
 				$parts = array( $identity['name'] ?? null );

@@ -228,11 +228,14 @@ jobs:
     # SyncRemoveTest is the suite remove since run 51888470627: content was
     # cut there at 70 min after 3770 s of its classes, 1908 s of them in that
     # one; code took 1564 s.
+    # Five parts of click since run 53245521555, where the third was cut at 70
+    # min on 7.2; it took 56 on main (run 53239335062), 20 of them for the
+    # names that begin with testT.
     timeout-minutes: 70
     strategy:
       fail-fast: false
       matrix:
-        suite: [code, 'click --filter /::testA[A-O]/', 'click --filter /::testA[P-Z]/', 'click --filter /::test[A-T][a-z]/', 'click --filter /::test[U-Z]/', content, remove]
+        suite: [code, 'click --filter /::testA[A-O]/', 'click --filter /::testA[P-Z]/', 'click --filter /::test[A-S][a-z]/', 'click --filter /::testT[a-z]/', 'click --filter /::test[U-Z]/', content, remove]
         wordpress: ['7.1.3', '7.2']
         exclude:
           - { suite: code, wordpress: '7.1.3' }

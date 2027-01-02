@@ -1084,6 +1084,11 @@ class AB_MCP_Sync_Kind_Term extends AB_MCP_Sync_Db_Kind {
 		if ( '' !== $language ) {
 			$identity['language'] = null === $language ? '?' : (string) $language;
 		}
+		// The plugin of its taxonomy, as the identity of an entry names that of its type: only to the site that asks and announced what it takes, as an older one refuses a field it does not know.
+		$plugin = 'term' === $this->kind() && AB_MCP_Sync_Types::$answers && AB_MCP_Sync_Forms::announced() ? AB_MCP_Sync_Types::taxonomy_of( $row['taxonomy'] ) : '';
+		if ( '' !== $plugin ) {
+			$identity['theme'] = $plugin;
+		}
 		return AB_MCP_Sync_Canon::finish( $this->kind(), (string) $row['term_id'], $identity, $form, $acc );
 	}
 
@@ -2930,12 +2935,119 @@ class AB_MCP_Sync_Kind_Plugin_Settings extends AB_MCP_Sync_Db_Kind {
 }
 
 /**
+ * Class AB_MCP_Sync_Kind_Translations: what a person translated by hand with
+ * TranslatePress (AB_MCP_Sync_Translations), a bundle of texts of one language
+ * each.
+ */
+class AB_MCP_Sync_Kind_Translations extends AB_MCP_Sync_Db_Kind {
+
+	/** @return string */
+	public function kind() {
+		return AB_MCP_Sync_Translations::KIND;
+	}
+
+	/** @return string[] */
+	public function responsibility() {
+		return array( 'translations:*' );
+	}
+
+	/**
+	 * The bundles of each language of this site; of a copy only for a live
+	 * site that takes them (AB_MCP_Sync_Translations::told()).
+	 *
+	 * @param mixed      $source AB_MCP_Sync_Inventory::source().
+	 * @param mixed|null $cursor array( 'after' => how many are done ).
+	 * @return array|WP_Error
+	 */
+	public function inventory( $source, $cursor ) {
+		$after   = is_array( $cursor ) && isset( $cursor['after'] ) ? (int) $cursor['after'] : 0;
+		$objects = array();
+		foreach ( AB_MCP_Sync_Translations::told( $source ) ? array_slice( AB_MCP_Sync_Translations::refs(), $after ) : array() as $i => $ref ) {
+			if ( $i > 0 && AB_MCP_Sync_Inventory::out_of_time( $source ) ) {
+				return array( 'objects' => $objects, 'cursor' => array( 'after' => $after + $i ) );
+			}
+			$result = $this->read( $ref, $source, $this->kind() );
+			if ( is_array( $result ) ) {
+				$objects[] = AB_MCP_Sync_Inventory::entry( $result );
+			}
+		}
+		return array( 'objects' => $objects, 'cursor' => null );
+	}
+
+	/** {@inheritdoc} */
+	protected function read( $ref, array $source, $pair ) {
+		return $this->object_of( (string) $ref, $source, false );
+	}
+
+	/**
+	 * The bundles of a package of objects, with their content: the column
+	 * value holds serialize() of a list of the ordinary texts, each its
+	 * original and its translation, without a name or a key beside them, in
+	 * the very form they were checked in.
+	 *
+	 * @param array[] $refs Each: kind, ref, source.
+	 * @return array[]|WP_Error
+	 */
+	public function export( array $refs ) {
+		$out = array();
+		foreach ( $refs as $one ) {
+			if ( ! is_array( $one ) || ! isset( $one['ref'], $one['source'] ) || ! is_array( $one['source'] ) ) {
+				return new WP_Error( 'ab_mcp_sync_object_invalid', 'export() takes a list of array( \'kind\' => …, \'ref\' => …, \'source\' => AB_MCP_Sync_Inventory::source() ). Use that form.' );
+			}
+			$result = $this->object_of( (string) $one['ref'], $one['source'], true );
+			if ( is_array( $result ) ) {
+				$out[] = $result;
+			}
+		}
+		return $out;
+	}
+
+	/** The value of the content is one WordPress packs, as that of an option. */
+	public static function stored_column( $column ) {
+		return 'value' === (string) $column;
+	}
+
+	/**
+	 * One bundle: null where this site has none of that ref. Its form is its
+	 * list (texts), which the line carries as well; whether the language has
+	 * translations of a machine is no part of the form, so none of them makes a
+	 * bundle a changed one.
+	 *
+	 * @param string $ref     Ref.
+	 * @param array  $source  Source.
+	 * @param bool   $content Whether it comes with its content (export()).
+	 * @return array|null
+	 */
+	private function object_of( $ref, array $source, $content ) {
+		$is = AB_MCP_Sync_Translations::read( $ref, $source );
+		if ( null === $is ) {
+			return null;
+		}
+		$acc = AB_MCP_Sync_Canon::acc();
+		if ( ! $is['complete'] ) {
+			$acc['unread'][] = AB_MCP_Sync_Translations::UNREAD;
+		}
+		$texts    = AB_MCP_Sync_Translations::packed( $is['texts'] );
+		$identity = array( 'plugin' => AB_MCP_Sync_Translations::PLUGIN ) + AB_MCP_Sync_Translations::of( $ref ) + array( 'machine' => $is['machine'] );
+		$result   = AB_MCP_Sync_Canon::finish( $this->kind(), $ref, $identity, array( 'texts' => $texts ), $acc ) + array( 'texts' => $texts );
+		if ( $content ) {
+			$result['content'] = array(
+				'meta'  => array(),
+				'row'   => array( 'value' => AB_MCP_Sync_Write::field( array_values( $is['pairs'] ) ) ),
+				'terms' => array(),
+			);
+		}
+		return $result;
+	}
+}
+
+/**
  * Class AB_MCP_Sync_Db_Kinds: the kinds of the database, registered once.
  */
 final class AB_MCP_Sync_Db_Kinds {
 
 	/** The kinds in the order of their inventory. */
-	const CLASSES = array( 'AB_MCP_Sync_Kind_Post', 'AB_MCP_Sync_Kind_Term', 'AB_MCP_Sync_Kind_Menu', 'AB_MCP_Sync_Kind_Widget_Area', 'AB_MCP_Sync_Kind_Custom_Css', 'AB_MCP_Sync_Kind_Option', 'AB_MCP_Sync_Kind_Attachment', 'AB_MCP_Sync_Kind_Plugin_Settings' );
+	const CLASSES = array( 'AB_MCP_Sync_Kind_Post', 'AB_MCP_Sync_Kind_Term', 'AB_MCP_Sync_Kind_Menu', 'AB_MCP_Sync_Kind_Widget_Area', 'AB_MCP_Sync_Kind_Custom_Css', 'AB_MCP_Sync_Kind_Option', 'AB_MCP_Sync_Kind_Attachment', 'AB_MCP_Sync_Kind_Plugin_Settings', 'AB_MCP_Sync_Kind_Translations' );
 
 	/**
 	 * Register each kind with AB_MCP_Sync_Kinds that is not there yet.

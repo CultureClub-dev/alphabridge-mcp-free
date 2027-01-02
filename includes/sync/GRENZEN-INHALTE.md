@@ -1530,8 +1530,82 @@ AlphaBridge Pro, das seinen Schreiber für diese Typen anmeldet.
 - Alles andere bleibt auf der Kopie, mit dem Satz von vorher: Typen anderer Plugins und Themes, ein Name, den zwei
   Plugins anmelden, ein Typ aus einer Datei von ACF (`acf-json`), Einträge, die ein Besucher einsandte
   (`submit_date` von Strong Testimonials), das Portfolio von Phlox.
-- Neue Einträge, Einträge im Papierkorb und neue oder geänderte Kategorien dieser Typen gehen noch nicht mit. Eine
-  Kategorie hat nur ein Paar, damit der Eintrag sie auf der anderen Website findet.
+- **Neue und geänderte Kategorien** dieser Typen gehen mit wie die Kategorien der Beiträge: Name, Beschreibung, Adresse
+  und Platz, eine übergeordnete vor ihren Unterkategorien, im selben Klick wie der Eintrag darin. Ob das Pro auf Live das
+  kann, sagt der Schreiber der Einträge (`CAN`, `AB_MCP_Sync_Types::terms()`); mit einem älteren bleibt alles wie vorher,
+  auch die Zahlen und Sätze auf der Karte. Die Kategorie bleibt auch, wenn ihre Taxonomie auf den zwei Websites nicht vom
+  selben Plugin kommt: Die Kopie nennt das Plugin nur der Live-Website, die sie selbst fragt. In einem Paket, das ein
+  Assistent holt, fehlt diese Angabe, weil eine ältere Live-Website es sonst ablehnt; dort bleiben diese Kategorien.
+- Wie bei Beiträgen: Eine neue Kategorie mit eigenen Feldern bleibt auf der Kopie, und der Eintrag mit ihr. Auf der Kopie
+  gelöschte Kategorien bleiben auf Live. Hat Live inzwischen selbst eine Kategorie derselben Adresse, gelten die zwei nur
+  dann als dieselbe, wenn alles gleich ist (auch die übergeordnete); sonst bleibt der Eintrag.
+- **Ein Eintrag geht nur in eine Kategorie, die noch dieselbe ist** (`AB_MCP_Sync_Decision::own_categories()`): Hat Live
+  ihr seit dem Kopieren eine andere Sprache gegeben oder sie unter eine andere gehängt, oder gehört ihre Taxonomie auf
+  Live nicht mehr zu diesem Typ, bleibt der ganze Eintrag. Hat die Kopie sie selbst umgehängt, geht beides zusammen. Nur
+  die Zugehörigkeit zum Typ wird unmittelbar vor dem Schreiben nochmals gefragt: Ändert Live Sprache oder Platz der
+  Kategorie genau während des Klicks, bekommt der Eintrag sie trotzdem. Gefragt wird die direkt übergeordnete, nicht der
+  ganze Pfad. Bei der Kategorie und dem Schlagwort von Beiträgen, die ein solcher Typ auch tragen kann, gilt nur das
+  Paar, wie bei Beiträgen.
+- Diese Frage sieht vier Lagen nicht; dort geht das eine ohne das andere:
+  - Hängt die Kopie eine vorhandene Kategorie um und bleibt diese Änderung zurück (etwa weil die neue übergeordnete eigene
+    Felder hat) oder steht der Entscheid über sie noch aus, geht der Eintrag trotzdem in die Kategorie, wie sie auf Live
+    steht.
+  - Hat Live einer vorhandenen Kategorie eine andere Adresse gegeben, geht der Eintrag trotzdem in sie.
+  - Kommt die Taxonomie auf Live inzwischen von einem anderen Plugin, bleibt die Kategorie, wie sie ist, ein Eintrag geht
+    aber trotzdem in sie, wenn die zwei Websites sie schon als dieselbe kennen.
+  - Eine neue Unterkategorie geht auch unter eine vorhandene Kategorie, der Live inzwischen eine andere Sprache gegeben hat.
+- **«Undo» nimmt eine neue Kategorie nur weg, wenn auf Live sonst nichts daran hängt, auch nichts im Papierkorb** (Pro,
+  `term_users()`). Ausgenommen sind nur die Einträge, die das «Undo» dieses Klicks selbst in den Papierkorb legte; legte
+  eine Person den neuen Eintrag auf Live selbst hinein, bleibt die Kategorie. Liegt ein Eintrag eines anderen Klicks
+  darin, bleibt die Kategorie auch, wenn dessen «Undo» ihn schon in den Papierkorb legte. Bei den Kategorien von
+  Beiträgen zählt der Papierkorb nicht, wie vorher.
+- **Auf der Kopie gelöscht,** im Papierkorb oder endgültig, kommt der Eintrag auf Live in den Papierkorb, nach denselben
+  Regeln wie eine Seite (Abschnitt «Papierkorb der Kopie, Papierkorb dieser Site»), und «Undo» holt ihn zurück, auch
+  ohne Lizenz und wenn das Plugin des Typs inzwischen aus ist. Ob das Pro auf Live das kann, sagt sein Schreiber (`CAN`,
+  `AB_MCP_Sync_Out::page()`); mit einem älteren bleibt der Eintrag auf Live, und die Karte sagt so viel wie vorher.
+  Ist das Plugin beim «Undo» aus, meldet AlphaBridge den Typ für diese eine Anfrage an (`lets_back()`), mit den Rechten
+  eines Beitrags und für niemanden sichtbar. Ein geänderter und ein neuer Eintrag warten beim «Undo» weiter auf Pro und
+  das Plugin.
+- **Nie in den Papierkorb kommt,** was ein Besucher einsandte und was auf einer der zwei Websites einem anderen Plugin
+  gehört. Gefragt werden beide Zeilen beim Entscheid (`laid_there()`) und der Eintrag von Live unmittelbar vor dem
+  Schreiben (`stays()`). Die Liste nennt ihn mit dem Satz und dem Knopf einer Seite, die bleibt: Dort entscheidet die
+  Person über genau diesen Eintrag.
+- Endgültig gelöscht trägt der Vermerk der Kopie das Plugin des Typs; bei dem, was ein Besucher einsandte, steht dort
+  keines, und der Eintrag bleibt. Ohne Vermerk bleibt er ebenso: gelöscht mit einer Fassung davor, vor der Verbindung, am
+  Papierkorb vorbei, oder während das Plugin des Typs auf der Kopie aus war. War es der einzige seines Typs auf der
+  Kopie, nennt ihn die Liste dann nicht: Das Paket der Kopie sagt nichts mehr von diesem Typ.
+- Lag ein Eintrag schon im Papierkorb der Kopie, als eine Fassung davor sie zum ersten Mal mit diesem Typ abholte, hat
+  er kein Paar und bleibt auf Live. Auf Live gelöscht und auf der Kopie geändert, bleibt er gelöscht.
+- «Undo», während das Plugin des Typs aus ist: Die Zahl an seinen Kategorien zählt WordPress erst beim nächsten Speichern
+  eines Eintrags nach, wie immer ohne das Plugin. Liegen bei einem Typ mit Ebenen zwei Einträge desselben Namens unter
+  verschiedenen Eltern, bleibt der eine im Papierkorb, bis das Plugin wieder an ist.
+- Die Vermerke endgültig gelöschter Einträge teilen sich die Obergrenze mit denen der Seiten. Wer sehr viele auf einmal
+  leert, verdrängt die ältesten; was keinen Vermerk mehr hat, bleibt auf Live.
+- **Ein neuer Eintrag** geht wie eine neue Seite: zuerst als Entwurf, dann öffentlich, und «Undo» legt ihn in den
+  Papierkorb. Ob das Pro auf Live das kann, sagt sein Schreiber (`CAN`, `AB_MCP_Sync_Types::can()`); mit einem älteren
+  bleibt der neue Eintrag auf der Kopie, mit dem Satz von vorher.
+- Er bleibt auch, wenn sein Plugin auf Live fehlt oder aus ist. Bringt erst derselbe Klick das Plugin, geht der Eintrag
+  mit dem nächsten.
+- Kennt Live die Adressen des Typs noch nicht (das Plugin hat die Adressregeln nach dem Einschalten nicht erneuert),
+  hält der Klick nach dem neuen Eintrag an, und die Karte bietet «Undo» an. Portfolio Post Type und Radius Team erneuern
+  sie beim Einschalten selbst (gelesen).
+- **Ein Typwechsel auf der Kopie ist nichts Neues** (eine Seite wurde zum Projekt, oder umgekehrt): Der Eintrag bleibt
+  dort, auch vor dem ersten Abholen (`AB_MCP_Sync_Start::turned()`). Welcher Typ er war, sagt der Stand, mit dem die Kopie
+  begann; hat ihn seither Live gewechselt, bleibt der Eintrag der Kopie ebenso. Kennt der Stand die Nummer nicht, haben
+  die zwei Websites sie unabhängig vergeben, und der Eintrag geht als neuer mit. Gibt es keinen Stand (mit einem Code
+  verbunden), gilt der Beitrag von Live mit derselben Nummer und demselben, nicht leeren Namen als derselbe; wurde er
+  auf einer der zwei Websites umbenannt oder auf Live gelöscht, geht der gewechselte Eintrag dann als neuer mit.
+- **Was ein Besucher einsandte,** ist nur an Strong Testimonials zu erkennen (`submit_date`). Füllt ein Formular einen
+  Typ, den die Person in Custom Post Type UI oder Advanced Custom Fields angelegt hat, geht ein solcher Eintrag, der auf
+  der Kopie neu ist, wie ein eigener mit. Auf der privaten Kopie sendet kein Besucher etwas ein, und was auf Live schon
+  eingesandt war, ist auf der Kopie nicht neu. Löscht die Person einen solchen Eintrag auf der Kopie, kommt er auf Live
+  in den Papierkorb wie ein eigener: Die Frage zählt ihn mit, und «Undo» holt ihn zurück. Was erst nach der Kopie
+  eingesandt wurde, kennt sie nicht, und es bleibt.
+- Was eine neue Seite über ihre Nummer nennt und heute mitgeht (Menüpunkt, Navigationsblock, `?p=…`), geht auch für einen
+  neuen Eintrag mit. Ein Link mit der ausgeschriebenen Adresse wird wie bei einer Seite nur auf die Adresse von Live
+  umgeschrieben: Heisst die Adressbasis des Typs auf den zwei Websites verschieden (`/projekte/`, `/portfolio/`), führt er
+  auf Live ins Leere. Ein Feld von ACF oder Elementor, das einen Eintrag auswählt, wird nicht als Verweis gelesen, wie
+  vorher.
 - Ganz oder gar nicht: Fehlt auf Live das Beitragsbild oder eine Kategorie, bleibt der ganze Eintrag. Bei Seiten und
   Beiträgen fällt beides einzeln weg. Ein neues Bild der Kopie geht mit demselben Klick.
 - Wer einen Typ in Custom Post Type UI samt Einträgen umbenennt, hat auf beiden Websites verschiedene Typen; der Eintrag
@@ -1556,16 +1630,17 @@ AlphaBridge Pro, das seinen Schreiber für diese Typen anmeldet.
 - Hat die Kopie einen Eintrag in einen anderen Typ gewechselt, bleibt er dort; auf Live behält er seinen Typ.
 - Fehlt auf Live nur die Datei eines Bildes, das dort noch in der Mediathek steht, gilt das Bild als vorhanden: Der
   Eintrag geht mit und zeigt dort so wenig ein Bild wie vorher.
-- Die eigenen Kategorien werden nach Taxonomie und Plugin geprüft, nicht je Typ: Gehört eine Taxonomie auf Live
-  inzwischen nur noch zu einem anderen Typ, wird die Kategorie dem Eintrag trotzdem zugewiesen; zu sehen ist sie nicht.
 - Gezählt werden die Anmeldungen nach dem Laden von AlphaBridge. Hat ein MU-Plugin oder ein früher geladenes Plugin
   denselben Namen schon beim Laden angemeldet, zählt diese erste nicht. Ist `debug_backtrace()` auf dem Server
   abgeschaltet, ist von keinem Typ das Plugin bekannt, und alle bleiben.
 - Laufen auf den zwei Websites verschiedene, noch nie veröffentlichte Fassungen, von denen eine Formulare kennt und
   diese Typen nicht, kann ein Eintrag ohne Paar zweimal dastehen, als neu auf der Kopie und als neu auf Live.
+  Kennt Live in dieser Lage die Kategorien dieser Typen noch nicht, lehnt es das Paket einer neueren Kopie ab, die solche
+  Kategorien hat, bis auch Live aktualisiert ist.
 - **«Undo», während das Plugin des Typs auf Live aus ist**, nimmt den Eintrag nicht zurück: Er bleibt, wie der Klick
   ihn brachte, alles andere geht zurück, und die Karte sagt, dass eine Änderung nicht ganz zurückging. Ist das Plugin
-  wieder an, holt dasselbe «Undo» ihn zurück. Meldet inzwischen ein anderes Plugin der Tabelle denselben Namen an, legt
+  wieder an, holt dasselbe «Undo» ihn zurück. Dasselbe gilt für eine neue oder geänderte Kategorie, deren Taxonomie mit
+  dem Plugin fehlt (`AB_MCP_Sync_Engine::writer_of()`). Meldet inzwischen ein anderes Plugin der Tabelle denselben Namen an, legt
   «Undo» die Zeilen von vorher trotzdem zurück (gelesen, nicht gefahren).
 - Gemessen an den Fassungen, die in `PLUGINS` stehen; Inhalte aus einem Page Builder in diesen Typen und mehrere
   Sprachen sind nicht gemessen.
@@ -1605,8 +1680,36 @@ Schreiben.
   veröffentlicht; ein Besucher sieht eine Vorlage nur über eine Seite, die sie zeigt.
 - Wechselt die Hauptsprache von Live zwischen der Prüfung und dem Schreiben mit Pro, bleibt das Neue mit dem allgemeinen
   Satz.
-- TranslatePress: Die Übersetzungen gehen nicht mit, die Rückfrage sagt es, wo Live in mehr als einer Sprache erscheint.
-  Läuft TranslatePress nur auf der Kopie, sagt sie nichts.
+- `wrong()` prüft das Ergebnis des Löschens nicht: Verweigert ein anderes Plugin das Löschen des eben angelegten Objekts,
+  bleibt auf Live ein Entwurf oder eine leere Kategorie in der falschen Sprache liegen, ausserhalb des Rückwegs.
+
+## Übersetzungen aus TranslatePress (`AB_MCP_Sync_Translations`)
+
+Mit Pro geht live, was eine Person seit dem Kopieren auf der Kopie von Hand übersetzt hat, jeder Text für sich: nur
+gewöhnliche Texte, ohne Link, Bild, Formatierung und Block. Hat Live denselben Text seither selbst geändert, bleibt der
+von Live, und die Rückfrage und die Liste sagen es, mit dem Knopf, der jenen der Kopie nimmt. Was sonst auf der Kopie
+bleibt (maschinelle, gehaltene, Sprachen ohne Tabelle auf Live), sagt ein Satz. Ohne Pro, mit einem älteren Pro, mit einer
+älteren Kopie und für ein Konto, das auf Live nicht übersetzen darf, geht keine, und die Rückfrage sagt das, wo Live in
+mehr als einer Sprache erscheint.
+
+- Eine auf der Kopie entfernte Übersetzung bleibt auf Live.
+- Ein Klick nimmt je Bündel (ein Sechzehntel der Texte einer Sprache) höchstens 40 Texte; der Rest geht mit dem nächsten.
+- Bricht der Server genau während eines Textes ab, bleibt dieser eine beim «Undo» stehen. Ändert Live ein Bündel genau im
+  Moment des Schreibens, bleibt das Bündel (höchstens 40 Texte), wie es dann ist, wie jedes andere Stück.
+- Ist auf Live «Automatic Translation Memory» eingeschaltet, kann Live aus einer gebrachten Übersetzung eine eigene
+  ähnliche ableiten; sie bleibt nach «Undo».
+- Ein Text, der wie ein Schlüssel aussieht, bleibt ohne Hinweis. Ein kurzes Kennwort in gewöhnlichem Fliesstext erkennt
+  die Prüfung nicht, wie bei Seiten.
+- Haben die zwei Websites verschiedene Hauptsprachen, bleibt alles, mit dem Satz zu dem, was bleibt.
+- «Use the translations from the copy» gilt bis «Cancel» an der Rückfrage danach. Schliesst jemand das Fenster, ohne «Cancel»
+  zu drücken, bleibt die Wahl, und die nächste Rückfrage zählt die Texte mit; sie trifft nur den Stand von Live, den die
+  Person sah.
+- Übersetzungen gehen auch, wenn ihre Seite auf der Kopie bleibt.
+- Eine Kopie von vorher hat keinen Anfangsstand je Text: Wurde eine Übersetzung auf Live in der Liste der Texte ganz
+  gelöscht (nicht im Editor geleert), kommt jene der Kopie einmal wieder; die Rückfrage zählt sie, «Undo» nimmt sie zurück.
+- Besucher können bis zum zweiten Teil des Klicks die neue Übersetzung schon dort sehen, wo derselbe Text bereits steht.
+- Ein Bündel mit mehr Texten, als ein Paar fasst (rund 10'900), bleibt ohne Hinweis auf der Kopie.
+- Texte aus Plugins und Theme, Adressen von Seiten, neue Sprachen und die Einstellungen von TranslatePress gehen nicht mit.
 
 ## Nicht als Mutation geführt
 
