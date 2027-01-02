@@ -169,19 +169,19 @@ return array(
 		'option:{prefix}user_roles'      => array(
 			'why'  => 'The roles live in <prefix>user_roles; they follow with the rule for the registration as a class of the core (Z8d).',
 			'core' => array( array( 'wp-includes/class-wp-roles.php', 342, "get_blog_prefix( \$this->site_id ) . 'user_roles';" ) ),
-			'plugin' => array( array( 'includes/class-option-guard.php', 500, "'user_roles'    => 'roles'," ) ),
+			'plugin' => array( array( 'includes/class-option-guard.php', 505, "'user_roles'    => 'roles'," ) ),
 			'plan' => 'Entscheid 29',
 		),
 		'option:users_can_register'      => array(
 			'why'  => 'One half of the registration pair, which this plugin refuses on its own and which follows with the rule of Z8d.',
 			'core' => array( array( 'wp-admin/includes/schema.php', 416, "'users_can_register'" ) ),
-			'plugin' => array( array( 'includes/class-option-guard.php', 350, "'users_can_register'           => 'registration'," ) ),
+			'plugin' => array( array( 'includes/class-option-guard.php', 355, "'users_can_register'           => 'registration'," ) ),
 			'plan' => 'Entscheid 29; Offen bei Thomas 1',
 		),
 		'option:default_role'            => array(
 			'why'  => 'The other half of the registration pair.',
 			'core' => array( array( 'wp-admin/includes/schema.php', 466, "'default_role'" ) ),
-			'plugin' => array( array( 'includes/class-option-guard.php', 349, "'default_role'                 => 'registration'," ) ),
+			'plugin' => array( array( 'includes/class-option-guard.php', 354, "'default_role'                 => 'registration'," ) ),
 			'plan' => 'Entscheid 29; Offen bei Thomas 1',
 		),
 		'option:active_plugins'          => array(
@@ -775,13 +775,13 @@ return array(
 		'option:siteurl'                         => array(
 			'why'  => 'The address of WordPress is the identity of each site (B6).',
 			'core' => array( array( 'wp-admin/includes/schema.php', 412, "'siteurl'", 'populate_options' ) ),
-			'plugin' => array( array( 'includes/class-option-guard.php', 355, "'siteurl'                      => 'address'," ) ),
+			'plugin' => array( array( 'includes/class-option-guard.php', 360, "'siteurl'                      => 'address'," ) ),
 			'plan' => 'Konzept 3 (Optionen, nie übernehmen)',
 		),
 		'option:home'                            => array(
 			'why'  => 'The address of the site is the identity of each site (B6).',
 			'core' => array( array( 'wp-admin/includes/schema.php', 413, "'home'", 'populate_options 1/3' ) ),
-			'plugin' => array( array( 'includes/class-option-guard.php', 356, "'home'                         => 'address'," ) ),
+			'plugin' => array( array( 'includes/class-option-guard.php', 361, "'home'                         => 'address'," ) ),
 			'plan' => 'Konzept 3',
 		),
 		'option:blog_public'                     => array(
@@ -798,7 +798,7 @@ return array(
 		'option:cron'                            => array(
 			'why'  => 'The planned events of WP-Cron are instances of the running site (B5).',
 			'core' => array( array( 'wp-includes/cron.php', 1304, "update_option( 'cron', \$cron, true );" ) ),
-			'plugin' => array( array( 'includes/class-option-guard.php', 357, "'cron'                         => 'cron'," ) ),
+			'plugin' => array( array( 'includes/class-option-guard.php', 362, "'cron'                         => 'cron'," ) ),
 			'plan' => 'Konzept 3 (Instanzen)',
 		),
 		'option:rewrite_rules'                   => array(

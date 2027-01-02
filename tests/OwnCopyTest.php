@@ -147,6 +147,9 @@ namespace AlphaBridge\Tests {
 		}
 	}
 
+	/** In its own processes: to go on with an order loads classes of the takeover the other tests do without. */
+	#[\PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses]
+	#[\PHPUnit\Framework\Attributes\PreserveGlobalState( false )]
 	final class OwnCopyTest extends TestCase {
 
 		private OwnCopyDatabase $db;
@@ -155,6 +158,7 @@ namespace AlphaBridge\Tests {
 		private array $calls = array();
 
 		protected function setUp(): void {
+			require_once __DIR__ . '/../includes/sync/class-sync-order.php';
 			ab_test_reset();
 			self::token( '' );
 			$GLOBALS['ab_test_can'] = static fn( string $cap ): bool => 'manage_options' === $cap;
@@ -293,18 +297,18 @@ namespace AlphaBridge\Tests {
 
 		public static function halts(): array {
 			return array(
-				'the code of a worker'      => array( static fn(): array => array( 'done' => false, 'at' => array( 'n' => 5 ), 'code' => 'full' ), 'full', array( 'n' => 5 ) ),
+				'the code of a worker'      => array( array( 'done' => false, 'at' => array( 'n' => 5 ), 'code' => 'full' ), 'full', array( 'n' => 5 ) ),
 				'no worker for the step'    => array( null, 'no_worker', array() ),
-				'an answer of another form' => array( static fn(): array => array( 'done' => 'yes' ), 'error', array() ),
-				'an at JSON cannot hold'   => array( static fn(): array => array( 'done' => false, 'at' => array( "\xff" ), 'code' => '' ), 'error', array() ),
+				'an answer of another form' => array( array( 'done' => 'yes' ), 'error', array() ),
+				'an at JSON cannot hold'   => array( array( 'done' => false, 'at' => array( "\xff" ), 'code' => '' ), 'error', array() ),
 			);
 		}
 
 		#[DataProvider( 'halts' )]
-		public function testAStepThatStopsIsTriedAgain( ?callable $worker, string $code, array $at ): void {
+		public function testAStepThatStopsIsTriedAgain( ?array $said, string $code, array $at ): void {
 			$this->begun();
-			$workers = $this->workers( array( 'tables' => $worker ?? static fn(): array => array() ) );
-			if ( null === $worker ) {
+			$workers = $this->workers( array( 'tables' => static fn(): array => (array) $said ) );
+			if ( null === $said ) {
 				unset( $workers['tables'] );
 			}
 			self::assertSame( array( 'state' => 'stopped', 'code' => $code ), $this->go( $workers ) );
@@ -488,21 +492,68 @@ namespace AlphaBridge\Tests {
 			self::assertSame( $row, $this->db->row );
 		}
 
+		public static function goes(): array {
+			return array_map( static fn( string $step ): array => array( $step ), array_combine( Copy::GOES, Copy::GOES ) );
+		}
+
+		/** Whatever its age, a copy that goes is not built on, and there is no other one beside it. */
+		#[DataProvider( 'goes' )]
+		public function testACopyThatGoesIsNotBuiltOn( string $step ): void {
+			$this->begun();
+			foreach ( array( time() + 100, 1 ) as $until ) {
+				$row = $this->put( array( 'state' => 'going', 'step' => $step, 'from' => 'rows', 'until' => $until ) );
+				self::assertSame( array( 'state' => 'going', 'code' => 'going' ), $this->go( $this->workers() ) );
+				self::assertSame( array( 'state' => 'going', 'code' => 'going' ), Copy::begin() );
+				self::assertSame( array( array(), array(), $row ), array( $this->calls, $this->db->writes, $this->db->row ) );
+			}
+		}
+
+		#[TestWith( array( array( 'state' => 'going', 'step' => 'rows', 'from' => 'rows' ) ) )]
+		#[TestWith( array( array( 'state' => 'going', 'step' => 'tables' ) ) )]
+		#[TestWith( array( array( 'state' => 'going', 'step' => 'tables', 'from' => 'close' ) ) )]
+		#[TestWith( array( array( 'state' => 'stopped', 'step' => 'close', 'from' => 'rows' ) ) )]
+		#[TestWith( array( array( 'of' => null ) ) )]
+		public function testAStepIsOneOfTheWayTheOrderGoes( array $as ): void {
+			$this->begun();
+			$this->put( $as );
+			self::assertSame( 'broken', Copy::state() );
+		}
+
+		/** Another site in the same database has the same row. */
+		#[TestWith( array( 'running' ) )]
+		#[TestWith( array( 'done' ) )]
+		public function testAnOrderOfAnotherSiteIsNotGoneOnWithAndIsReplaced( string $state ): void {
+			$id               = $this->begun()['id'];
+			$row              = $this->put( array( 'state' => $state ) );
+			$this->db->prefix = 'wp2_';
+			self::assertSame( array( 'state' => '', 'code' => 'other_site' ), $this->go( $this->workers() ) );
+			self::assertSame( array( array(), $row ), array( $this->calls, $this->db->row ) );
+			self::assertSame( array( 'state' => 'running', 'code' => '' ), Copy::begin() );
+			self::assertNotSame( $id, Copy::state()['id'] );
+			self::assertSame( hash( 'sha256', 'wp2_' ), Copy::state()['of'] );
+		}
+
 		public static function strangers(): array {
 			return array(
-				'a connection token' => array( static fn() => self::token( str_repeat( 'a', 64 ) ), 'person' ),
-				'without the right'  => array( static fn() => $GLOBALS['ab_test_can'] = static fn(): bool => false, 'person' ),
-				'not logged in'      => array( static fn() => wp_set_current_user( 0 ), 'person' ),
-				'a network'          => array( static fn() => $GLOBALS['ab_test_multisite'] = true, 'multisite' ),
+				'a connection token' => array( 'token', 'person' ),
+				'without the right'  => array( 'right', 'person' ),
+				'not logged in'      => array( 'login', 'person' ),
+				'a network'          => array( 'network', 'multisite' ),
 			);
 		}
 
 		#[DataProvider( 'strangers' )]
-		public function testOnlyAnAdministratorOfASingleSite( callable $as, string $code ): void {
+		public function testOnlyAnAdministratorOfASingleSite( string $as, string $code ): void {
 			$id  = $this->begun()['id'];
 			$row = $this->db->row;
-			$as();
+			array(
+				'token'   => static fn() => self::token( str_repeat( 'a', 64 ) ),
+				'right'   => static fn() => $GLOBALS['ab_test_can'] = static fn(): bool => false,
+				'login'   => static fn() => wp_set_current_user( 0 ),
+				'network' => static fn() => $GLOBALS['ab_test_multisite'] = true,
+			)[ $as ]();
 			self::assertSame( $code, Copy::go_on( $id, $this->workers() )['code'] );
+			self::assertSame( array( 'state' => '', 'code' => $code, 'left' => array(), 'table' => '' ), Copy::remove( $id ) );
 			self::assertSame( $row, $this->db->row );
 			$this->db->row = null;
 			self::assertSame( $code, Copy::begin()['code'] );

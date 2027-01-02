@@ -5,13 +5,28 @@
  * what a step does is a worker's.
  *
  * The row OPTION is JSON: id (32 hex), user_id (who began; whose agreement to
- * the write access of the copy it is, so it never changes), began and until,
- * name, url and prefix of the copy (AB_MCP_Own_Copy_Place), step, at (where
- * that step stands), figures (the last at of each step that is done, by its
- * name: what it counted), state (running, stopped, done), code (why it
- * stopped) and rev, one more with every save. It is written over only where its bytes
- * are still those that were read. A row that does not read as such an order
- * is BROKEN: nothing runs, and nothing is written over it.
+ * the write access of the copy it is, so it never changes), of (of()), began
+ * and until, name, url and prefix of the copy (AB_MCP_Own_Copy_Place), step,
+ * at (where that step stands), figures (the last at of each step that is
+ * done, by its name: what it counted), state (running, stopped, done, going),
+ * code (why it stopped) and rev, one more with every save. It is written over
+ * only where its bytes are still those that were read. A row that does not
+ * read as such an order is BROKEN: nothing runs, and nothing is written over
+ * it.
+ *
+ * THE ORDER IS OF ONE SITE. A plugin that makes another site of this one in
+ * the same database takes the row along, and the badge of the copy fits there
+ * too. So of says which site began: two sites in one database never have the
+ * same prefix, while such a plugin writes new addresses. A site with another
+ * prefix, and one that is a staging copy itself, does nothing with the order
+ * (other_site); begin() puts one of its own in the place of one of another
+ * site.
+ *
+ * THE COPY GOES with remove(): the order is going from then on, its step is
+ * one of GOES, and from is the one of STEPS it stood at. It is never built on
+ * again, whatever its age. Of at stay the values of KEPT. Each piece is one
+ * of AB_MCP_Own_Copy_Remove, stored as above, and asks what is still there; so
+ * a request can end anywhere. At the end the row goes too.
  *
  * A worker is function ( array $order, float $until ): array with done (bool:
  * the step is at its end), at (array) and code (string: '' goes on, anything
@@ -44,10 +59,16 @@
  *  - unread: the database does not answer; broken; store: the row was not
  *    written;
  *  - running, stopped, there: begin() where an order stands already;
+ *    going: begin() and go_on() where its copy goes;
+ *  - other_site: the order is not one of this site; is_copy: begin() on a
+ *    site that is a staging copy itself and has no order of its own;
  *  - no_place: no name or no prefix is free;
  *  - other: the order of this id is not here; expired: it is older than TTL;
  *  - no_worker: nobody does this step; error: a worker threw, or its answer
  *    has another form or an at JSON cannot hold; and the codes of the workers.
+ * remove() says with it left (a list: what it left alone, tables for what
+ * stands under the prefix without the badge of this order) and table (the one
+ * the code is about, '' for none). At its end the state is gone.
  *
  * @package AlphaBridge_MCP
  */
@@ -72,6 +93,12 @@ final class AB_MCP_Own_Copy {
 	/** The steps in their order: config before files, so the copy has its wp-config.php before any other file. */
 	const STEPS = array( 'check', 'prepare', 'tables', 'rows', 'config', 'files', 'report' );
 
+	/** The steps of a copy that goes: shut first, its files before its tables, as WordPress offers its installation where it has none; its wp-config.php with the folder last. */
+	const GOES = array( 'close', 'connection', 'store', 'folder', 'tables', 'end' );
+
+	/** What of at stays with an order that goes: the key of the connection, what this site kept before the copy, and what was left alone. */
+	const KEPT = array( 'key_id', 'start', 'left' );
+
 	/** What state() gives for a row that is there and no order. */
 	const BROKEN = 'broken';
 
@@ -79,25 +106,34 @@ final class AB_MCP_Own_Copy {
 
 	/**
 	 * Begin an order for the person who is logged in, and run no step of it.
-	 * Where one stands, whatever its state, it stays as it is.
+	 * Where one stands, whatever its state, it stays as it is; but one of
+	 * another site, and one whose copy went up to files PHP cannot remove
+	 * (stays), is replaced.
 	 *
 	 * @return array{state:string,code:string}
 	 */
 	public static function begin() {
 		return self::alone(
 			static function () {
-				$order = self::state();
-				if ( false === $order ) {
+				$raw = self::row();
+				if ( false === $raw ) {
 					return self::answer( '', 'unread' );
 				}
-				if ( self::BROKEN === $order ) {
+				$order = null === $raw ? null : self::whole( $raw );
+				if ( null !== $raw && null === $order ) {
 					return self::answer( '', self::BROKEN );
 				}
-				if ( null !== $order ) {
+				$rest = null !== $order && 'going' === $order['state'] && 'end' === $order['step'] && 'stays' === $order['code'];
+				if ( null !== $order && self::of() === $order['of'] && ! $rest ) {
 					if ( 'done' === $order['state'] ) {
 						return self::answer( 'done', 'there' );
 					}
-					return self::answer( $order['state'], self::expired( $order ) ? 'expired' : $order['state'] );
+					return self::answer( $order['state'], 'going' !== $order['state'] && self::expired( $order ) ? 'expired' : $order['state'] );
+				}
+				// Here and not above: it loads the classes of the takeover with it.
+				require_once __DIR__ . '/class-own-copy-check.php';
+				if ( AB_MCP_Own_Copy_Check::is_copy() ) {
+					return self::answer( '', 'is_copy' );
 				}
 				$prefix = AB_MCP_Own_Copy_Place::prefix();
 				$name   = AB_MCP_Own_Copy_Place::name();
@@ -106,11 +142,11 @@ final class AB_MCP_Own_Copy {
 						return self::answer( '', $said );
 					}
 				}
-				$raw   = null;
 				$now   = time();
 				$order = array(
 					'id'      => bin2hex( random_bytes( 16 ) ),
 					'user_id' => get_current_user_id(),
+					'of'      => self::of(),
 					'began'   => $now,
 					'until'   => $now + self::TTL,
 					'name'    => $name,
@@ -150,6 +186,31 @@ final class AB_MCP_Own_Copy {
 	}
 
 	/**
+	 * Remove the copy of this order, piece by piece, until the request has used
+	 * up its time, at least one; the next call goes on. Any administrator may.
+	 * Before the order is going, questions are asked that only read
+	 * (AB_MCP_Own_Copy_Remove::may()): where one says no, all is as before.
+	 *
+	 * @param string   $id    The id state() gives.
+	 * @param int|null $limit As go_on().
+	 * @return array{state:string,code:string,left:string[],table:string}
+	 */
+	public static function remove( $id, $limit = null ) {
+		$until = microtime( true ) + AB_MCP_Sync_Resources::budget( null === $limit ? (int) ini_get( 'max_execution_time' ) : $limit );
+		$said  = self::alone(
+			static function () use ( $id, $until ) {
+				return self::takes_away( $id, $until );
+			}
+		);
+		return array(
+			'state' => $said['state'],
+			'code'  => $said['code'],
+			'left'  => $said['left'] ?? array(),
+			'table' => $said['table'] ?? '',
+		);
+	}
+
+	/**
 	 * The order as stored; only read.
 	 *
 	 * @return array|string|null|false Null for none, false where the database
@@ -184,19 +245,15 @@ final class AB_MCP_Own_Copy {
 	 * @return array{state:string,code:string}
 	 */
 	private static function work( $id, array $workers, $until ) {
-		$raw = self::row();
-		if ( false === $raw ) {
-			return self::answer( '', 'unread' );
-		}
-		$order = null === $raw ? null : self::whole( $raw );
-		if ( null !== $raw && null === $order ) {
-			return self::answer( '', self::BROKEN );
-		}
-		if ( null === $order || $id !== $order['id'] ) {
-			return self::answer( '', 'other' );
+		$order = self::read( $id, $raw );
+		if ( is_string( $order ) ) {
+			return self::answer( '', $order );
 		}
 		if ( 'done' === $order['state'] ) {
 			return self::answer( 'done', '' );
+		}
+		if ( 'going' === $order['state'] ) {
+			return self::answer( 'going', 'going' );
 		}
 		do {
 			if ( self::expired( $order ) ) {
@@ -211,6 +268,120 @@ final class AB_MCP_Own_Copy {
 			}
 		} while ( 'running' === $order['state'] && microtime( true ) < $until );
 		return self::answer( $order['state'], $order['code'] );
+	}
+
+	/**
+	 * remove() under the lock.
+	 *
+	 * @param string $id    Id.
+	 * @param float  $until When the time is used up.
+	 * @return array{state:string,code:string,left?:string[],table?:string}
+	 */
+	private static function takes_away( $id, $until ) {
+		require_once __DIR__ . '/class-own-copy-forward.php';
+		require_once __DIR__ . '/class-own-copy-remove.php';
+		$order = self::read( $id, $raw );
+		if ( is_string( $order ) ) {
+			return self::answer( '', $order );
+		}
+		if ( 'going' !== $order['state'] ) {
+			$may = AB_MCP_Own_Copy_Remove::may( $order );
+			if ( '' !== $may['code'] ) {
+				return self::answer( $order['state'], $may['code'] ) + $may;
+			}
+			$going = array(
+				'from'  => $order['step'],
+				'step'  => self::GOES[0],
+				'at'    => array_diff_key( self::kept( $order ), array( 'left' => true ) ),
+				'state' => 'going',
+				'code'  => '',
+			);
+			$code  = self::save( $raw, $order, $going );
+			if ( '' !== $code ) {
+				return self::answer( $order['state'], $code );
+			}
+		}
+		// Before anything of it goes, nothing of this site leads there; asked each time, as a request can end before this.
+		AB_MCP_Own_Copy_Forward::off();
+		if ( null !== self::row( AB_MCP_Own_Copy_Forward::OPTION ) ) {
+			return self::answer( 'going', 'store' );
+		}
+		do {
+			if ( ! self::holds() ) {
+				return self::answer( 'going', 'lost' );
+			}
+			try {
+				$said = AB_MCP_Own_Copy_Remove::piece( $order, $until );
+			} catch ( Throwable $e ) {
+				$said = AB_MCP_Own_Copy_Remove::said( 'error' );
+			}
+			$left = array_values( array_unique( array_merge( $order['at']['left'] ?? array(), $said['left'] ) ) );
+			$next = (int) array_search( $order['step'], self::GOES, true ) + ( $said['done'] ? 1 : 0 );
+			if ( ! isset( self::GOES[ $next ] ) ) {
+				$code = self::forget( $raw );
+				return self::answer( '' === $code ? 'gone' : 'going', $code ) + array( 'left' => $left );
+			}
+			$new  = array(
+				'step' => self::GOES[ $next ],
+				'at'   => $said['at'] + ( array() === $left ? array() : array( 'left' => $left ) ) + self::kept( $order ),
+				'code' => $said['code'],
+			);
+			$code = self::save( $raw, $order, $new );
+			if ( '' !== $code ) {
+				return self::answer( 'going', $code );
+			}
+		} while ( '' === $order['code'] && microtime( true ) < $until );
+		return self::answer( 'going', $order['code'] ) + array(
+			'left'  => $left,
+			'table' => (string) ( $order['at']['table'] ?? '' ),
+		);
+	}
+
+	/**
+	 * What of at stays with an order that goes.
+	 *
+	 * @param array $order Order.
+	 * @return array
+	 */
+	private static function kept( array $order ) {
+		return array_intersect_key( $order['at'], array_flip( self::KEPT ) );
+	}
+
+	/**
+	 * The order of this id, where it is one of this site.
+	 *
+	 * @param string      $id  Id.
+	 * @param string|null $raw Gets the row.
+	 * @return array|string The order, or the code why there is none.
+	 */
+	private static function read( $id, &$raw ) {
+		$raw = self::row();
+		if ( false === $raw ) {
+			return 'unread';
+		}
+		$order = null === $raw ? null : self::whole( $raw );
+		if ( null !== $raw && null === $order ) {
+			return self::BROKEN;
+		}
+		if ( null === $order || $id !== $order['id'] ) {
+			return 'other';
+		}
+		if ( self::of() !== $order['of'] ) {
+			return 'other_site';
+		}
+		// Here and not above: it loads the classes of the takeover with it.
+		require_once __DIR__ . '/class-own-copy-check.php';
+		return AB_MCP_Own_Copy_Check::is_copy() ? 'other_site' : $order;
+	}
+
+	/**
+	 * Which site of the database this is, as an order says it.
+	 *
+	 * @return string
+	 */
+	private static function of() {
+		global $wpdb;
+		return hash( 'sha256', (string) $wpdb->prefix );
 	}
 
 	/**
@@ -351,16 +522,17 @@ final class AB_MCP_Own_Copy {
 	/* ------------------------------------------------------------ the row */
 
 	/**
-	 * The row as stored, past every cache and filter. By the count of rows,
-	 * as wpdb gives null for an empty value and for none alike.
+	 * A row as stored, past every cache and filter. By the count of rows, as
+	 * wpdb gives null for an empty value and for none alike.
 	 *
+	 * @param string $name The option; that of the order unless named.
 	 * @return string|null|false Null where there is no row, false where the
 	 *                           database does not answer.
 	 */
-	private static function row() {
+	private static function row( $name = self::OPTION ) {
 		global $wpdb;
 		$quiet = $wpdb->suppress_errors( true );
-		$rows  = $wpdb->query( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::OPTION ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- past the options cache on purpose; table name from $wpdb.
+		$rows  = $wpdb->query( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- past the options cache on purpose; table name from $wpdb.
 		$value = $rows ? (string) $wpdb->get_var( null ) : null;
 		$wpdb->suppress_errors( $quiet );
 		return false === $rows ? false : $value;
@@ -386,16 +558,19 @@ final class AB_MCP_Own_Copy {
 	 */
 	private static function whole( $raw ) {
 		$order = json_decode( $raw, true );
+		$going = is_array( $order ) && 'going' === ( $order['state'] ?? null );
 		$fits  = is_array( $order )
 			&& is_string( $order['id'] ?? null ) && 1 === preg_match( '/^[0-9a-f]{32}\z/', $order['id'] )
 			&& is_int( $order['user_id'] ?? null ) && $order['user_id'] > 0
+			&& is_string( $order['of'] ?? null )
 			&& is_int( $order['began'] ?? null ) && is_int( $order['until'] ?? null )
 			&& is_string( $order['name'] ?? null ) && 1 === preg_match( AB_MCP_Own_Copy_Place::NAME, $order['name'] )
 			&& is_string( $order['url'] ?? null ) && '' !== $order['url']
 			&& is_string( $order['prefix'] ?? null ) && 1 === preg_match( AB_MCP_Own_Copy_Place::PREFIX, $order['prefix'] )
-			&& in_array( $order['step'] ?? null, self::STEPS, true )
+			&& in_array( $order['step'] ?? null, $going ? self::GOES : self::STEPS, true )
+			&& ( ! $going || in_array( $order['from'] ?? null, self::STEPS, true ) )
 			&& is_array( $order['at'] ?? null ) && is_array( $order['figures'] ?? null )
-			&& in_array( $order['state'] ?? null, array( 'running', 'stopped', 'done' ), true )
+			&& in_array( $order['state'] ?? null, array( 'running', 'stopped', 'done', 'going' ), true )
 			&& is_string( $order['code'] ?? null )
 			&& is_int( $order['rev'] ?? null ) && $order['rev'] > 0;
 		return $fits ? $order : null;
@@ -435,5 +610,24 @@ final class AB_MCP_Own_Copy {
 		$raw   = $next;
 		$order = $kept;
 		return '';
+	}
+
+	/**
+	 * Remove the row of the order, as save() stores it: only where it still
+	 * has the bytes read, and only while this connection holds the lock.
+	 *
+	 * @param string $raw The row read.
+	 * @return string '' gone, lost or store.
+	 */
+	private static function forget( $raw ) {
+		global $wpdb;
+		$quiet = $wpdb->suppress_errors( true );
+		$done  = $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND CAST( option_value AS BINARY ) = CAST( %s AS BINARY ) AND IS_USED_LOCK( %s ) = CONNECTION_ID()", self::OPTION, $raw, self::lock_name() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- only over the bytes read, which the options API cannot say; table name from $wpdb.
+		$wpdb->suppress_errors( $quiet );
+		wp_cache_delete( self::OPTION, 'options' );
+		if ( 1 === $done ) {
+			return '';
+		}
+		return self::holds() ? 'store' : 'lost';
 	}
 }

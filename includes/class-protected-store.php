@@ -12,6 +12,10 @@
  *     (device and inode along the chain of parents, holds()), not by the
  *     text of the paths, so neither a link nor another spelling of a path
  *     gets past it; the parents are checked before anything is created.
+ *     A staging copy this site made of itself (AB_MCP_OWN_COPY) lies in the
+ *     folder of this site, so what is beside it is inside the web root: it
+ *     takes the folder beside this site, where this site keeps its own
+ *     store (beside()).
  *  2. Otherwise uploads/ab-mcp-store-<32 hex>/ ("uploads"), with .htaccess,
  *     index.php and web.config, used only after a self-check: three test
  *     files in it, asked without a login and past every cache through
@@ -377,6 +381,9 @@ final class AB_MCP_Protected_Store {
 	/** The ownership manifest in the folder. */
 	const OWNER = 'owner.json';
 
+	/** So many folders beside a site its staging copy looks at for the one of that site, at most (site_keeps()). */
+	const SITES_MAX = 50;
+
 	/** The file of the lock, in the folder. */
 	const LOCK_FILE = 'store.lock';
 
@@ -555,6 +562,9 @@ final class AB_MCP_Protected_Store {
 	/** @var string|null The id read in this request. */
 	private static $id = null;
 
+	/** @var bool|null Whether the site this copy lies in keeps its store beside itself, as this request found it (site_keeps()). */
+	private static $site_keeps = null;
+
 	/** @var array|null The proof of this request. */
 	private static $proof = null;
 
@@ -711,8 +721,9 @@ final class AB_MCP_Protected_Store {
 	 * folders in this request).
 	 */
 	public static function forget() {
-		self::$id    = null;
-		self::$proof = null;
+		self::$id         = null;
+		self::$proof      = null;
+		self::$site_keeps = null;
 	}
 
 	/**
@@ -2018,6 +2029,8 @@ final class AB_MCP_Protected_Store {
 	public static function uninstall() {
 		$id    = self::install_id( false );
 		$until = microtime( true ) + self::UNINSTALL_WAIT;
+		// Before the own folder goes, which says where it is (beside()).
+		$parent = self::beside( $id );
 		foreach ( self::own_folders( $id ) as $root ) {
 			$work = static function () use ( $root ) {
 				try {
@@ -2041,7 +2054,6 @@ final class AB_MCP_Protected_Store {
 			// instructions for the way back by hand (limit G-3-9).
 			self::uninstall_locked( $root, $work, $until );
 		}
-		$parent = dirname( untrailingslashit( ABSPATH ) ) . '/' . self::PARENT;
 		if ( '' !== $id && is_dir( $parent ) && ! is_link( $parent ) ) {
 			// Only when empty: another installation's folder keeps it.
 			self::delete_path( $parent, $parent, array( 'empty' => true ) );
@@ -4557,12 +4569,71 @@ final class AB_MCP_Protected_Store {
 	 * @return array{outside:string,uploads?:string}
 	 */
 	private static function candidates( $id ) {
-		$out = array( 'outside' => dirname( untrailingslashit( ABSPATH ) ) . '/' . self::PARENT . '/' . $id );
+		$out = array( 'outside' => self::beside( $id ) . '/' . $id );
 		$up  = wp_upload_dir( null, false );
 		if ( is_array( $up ) && empty( $up['error'] ) && ! empty( $up['basedir'] ) && ! empty( $up['baseurl'] ) ) {
 			$out['uploads'] = untrailingslashit( (string) $up['basedir'] ) . '/' . self::UPLOADS_PREFIX . substr( hash( 'sha256', 'ab-mcp-store|' . $id ), 0, 32 );
 		}
 		return $out;
+	}
+
+	/**
+	 * The folder beside WordPress that holds the folders of the stores.
+	 *
+	 * A staging copy this site made of itself (AB_MCP_OWN_COPY) is a folder in
+	 * the one of this site, so beside it is the web root. It takes the folder
+	 * beside this site: while this site keeps its own store there
+	 * (site_keeps()), and for as long as the copy has one there itself, so
+	 * that its packages and restore points stay where they are when this
+	 * site is uninstalled. A folder of its own that does not read now counts
+	 * as there, as everywhere (owner_of()). In every other case, a copy that
+	 * was moved among them, it has the place of every site, and nothing is
+	 * made above it.
+	 *
+	 * @param string $id Id ('' for none).
+	 * @return string
+	 */
+	private static function beside( $id ) {
+		$site = dirname( untrailingslashit( ABSPATH ) );
+		if ( defined( 'AB_MCP_OWN_COPY' ) ) {
+			$shared = dirname( $site ) . '/' . self::PARENT;
+			if ( ( '' !== $id && @file_exists( $shared . '/' . $id ) && 'foreign' !== self::owner_of( $shared . '/' . $id, $id ) ) || self::site_keeps( $shared, $site ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a folder PHP may not see: none.
+				return $shared;
+			}
+		}
+		return $site . '/' . self::PARENT;
+	}
+
+	/**
+	 * Whether the site whose folder this copy lies in keeps its store in a
+	 * folder: one of the folders there has a manifest that names the folder of
+	 * that site, and the address of this copy without its last name. Asked
+	 * once in a request, of SITES_MAX folders at most.
+	 *
+	 * @param string $shared The folder that holds the folders of the stores.
+	 * @param string $site   The folder of the site.
+	 * @return bool
+	 */
+	private static function site_keeps( $shared, $site ) {
+		if ( null === self::$site_keeps ) {
+			$calls   = self::calls();
+			$abspath = @realpath( $site ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a folder PHP may not see: false.
+			$address = self::comparable( 'address', self::identity( '' )['address'] );
+			$address = substr( $address, 0, (int) strrpos( $address, '/' ) );
+			$names   = false === $abspath || '' === $address ? false : $calls->scandir( $shared );
+
+			self::$site_keeps = false;
+			foreach ( array_slice( array_filter( (array) $names, array( __CLASS__, 'valid_id' ) ), 0, self::SITES_MAX ) as $name ) {
+				$text  = is_link( $shared . '/' . $name ) ? false : $calls->read( $shared . '/' . $name . '/' . self::OWNER, 4096 );
+				$found = is_string( $text ) ? json_decode( $text, true ) : null;
+				if ( is_array( $found ) && self::FORMAT === ( $found['format'] ?? null ) && $abspath === ( $found['abspath'] ?? null )
+					&& is_string( $found['address'] ?? null ) && $address === self::comparable( 'address', $found['address'] ) ) {
+					self::$site_keeps = true;
+					break;
+				}
+			}
+		}
+		return self::$site_keeps;
 	}
 
 	/**

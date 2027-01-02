@@ -6,10 +6,13 @@
  * (AB_MCP_Own_Copy_Db), its rows (AB_MCP_Own_Copy_Rows), what their values say
  * there (AB_MCP_Own_Copy_Values), what stays away (AB_MCP_Own_Copy_Left), the
  * one place that writes to its folder (AB_MCP_Own_Copy_Dir), its
- * wp-config.php with the guard (AB_MCP_Own_Copy_Config), its files
+ * wp-config.php with the guard (AB_MCP_Own_Copy_Config) and with what holds
+ * all it would send (AB_MCP_Own_Copy_Quiet), its files
  * (AB_MCP_Own_Copy_Files), the rules of a web server in a folder
  * (AB_MCP_Own_Copy_Access), and what this site hands on to it and the copy
- * takes (AB_MCP_Own_Copy_Forward, AB_MCP_Own_Copy_Inside).
+ * takes (AB_MCP_Own_Copy_Forward, AB_MCP_Own_Copy_Inside), where its
+ * protected store lies (AB_MCP_Protected_Store), and how it goes
+ * (AB_MCP_Own_Copy_Remove).
  *
  * @package AlphaBridge_MCP
  */
@@ -27,6 +30,8 @@ $files = 'includes/copy/class-own-copy-files.php';
 $rules = 'includes/copy/class-own-copy-access.php';
 $hands = 'includes/copy/class-own-copy-forward.php';
 $in    = 'includes/copy/class-own-copy-inside.php';
+$quiet = 'includes/copy/class-own-copy-quiet.php';
+$store = 'includes/class-protected-store.php';
 $test  = static fn( string $name ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]OwnCopyTest::' . $name . '( |$)/' );
 
 $value = static fn( string $name ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]OwnCopyValuesTest::' . $name . '( |$)/' );
@@ -36,6 +41,8 @@ $names = static fn( string $name ): array => array( 'vendor/bin/phpunit', '--no-
 $comes = static fn( string $name ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]OwnCopyFilesTest::' . $name . '( |$)/' );
 $lines = static fn( string $name ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]OwnCopyAccessTest::' . $name . '( |$)/' );
 $goes  = static fn( string $name ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]OwnCopyForwardTest::' . $name . '( |$)/' );
+$sends = static fn( string $name ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]OwnCopyQuietTest::' . $name . '( |$)/' );
+$keeps = static fn( string $name ): array => array( 'vendor/bin/phpunit', '--no-progress', '--filter', '/[^A-Za-z0-9_]ProtectedStoreTest::' . $name . '( |$)/' );
 $it    = static fn( string $class, string $name ): array => array( 'vendor/bin/phpunit', '--no-progress', '-c', 'tests/integration/phpunit.xml.dist', '--filter', '/[^A-Za-z0-9_]' . $class . '::' . $name . '( |$)/' );
 
 return array(
@@ -74,6 +81,33 @@ return array(
 		'replace' => 'if ( false ) {',
 		'run'     => $test( 'testWithoutTheLockNothingRuns' ),
 		'expect'  => '/testWithoutTheLockNothingRuns/',
+	),
+	array(
+		'id'      => 'own-copy/of-this-site-only',
+		'clause'  => 'read(): an order another site in the same database began is not one of this site',
+		'file'    => $order,
+		'search'  => "if ( self::of() !== \$order['of'] ) {",
+		'replace' => 'if ( false ) {',
+		'run'     => $test( 'testAnOrderOfAnotherSiteIsNotGoneOnWithAndIsReplaced' ),
+		'expect'  => '/testAnOrderOfAnotherSiteIsNotGoneOnWithAndIsReplaced/',
+	),
+	array(
+		'id'      => 'own-copy/a-copy-that-goes-is-not-built-on',
+		'clause'  => 'work(): an order whose copy goes runs no step of the building',
+		'file'    => $order,
+		'search'  => "if ( 'going' === \$order['state'] ) {",
+		'replace' => 'if ( false ) {',
+		'run'     => $test( 'testACopyThatGoesIsNotBuiltOn' ),
+		'expect'  => '/testACopyThatGoesIsNotBuiltOn/',
+	),
+	array(
+		'id'      => 'own-copy/only-the-row-that-was-read-goes',
+		'clause'  => 'forget(): the row of the order goes only while it has the bytes read',
+		'file'    => $order,
+		'search'  => 'AND CAST( option_value AS BINARY ) = CAST( %s AS BINARY ) AND IS_USED_LOCK( %s ) = CONNECTION_ID()", self::OPTION, $raw, self::lock_name() )',
+		'replace' => 'AND IS_USED_LOCK( %s ) = CONNECTION_ID()", self::OPTION, self::lock_name() )',
+		'run'     => $it( 'OwnCopyRemoveTest', 'testARowOfOtherBytesStays' ),
+		'expect'  => '/testARowOfOtherBytesStays/',
 	),
 	array(
 		'id'      => 'own-copy/overlap-both-ways',
@@ -362,5 +396,77 @@ return array(
 		'replace' => "'#^[a-z]",
 		'run'     => $goes( 'testTheCopyTakesOnlyTheRestOfAnAddressOfItsOwn' ),
 		'expect'  => '/testTheCopyTakesOnlyTheRestOfAnAddressOfItsOwn/',
+	),
+	array(
+		'id'      => 'own-copy/what-says-something-stays',
+		'clause'  => 'text(): a request that says something to another server gets an error and does not leave',
+		'file'    => $quiet,
+		'search'  => "\t\t}\n\t\treturn new WP_Error( 'http_request_not_executed', %says% );",
+		'replace' => "\t\t}\n\t\treturn \$answer;",
+		'run'     => $sends( 'testWhichRequestLeavesTheCopy' ),
+		'expect'  => '/testWhichRequestLeavesTheCopy/',
+	),
+	array(
+		'id'      => 'own-copy/no-mail',
+		'clause'  => 'text(): a mail ends before it is sent',
+		'file'    => $quiet,
+		'search'  => "'function'      => '__return_true',",
+		'replace' => "'function'      => '__return_null',",
+		'run'     => $sends( 'testNoMailNoTaskAndNoWebhook' ),
+		'expect'  => '/testNoMailNoTaskAndNoWebhook/',
+	),
+	array(
+		'id'      => 'own-copy/paid-by-hand',
+		'clause'  => 'text(): the checkout offers no way to pay but those by hand',
+		'file'    => $quiet,
+		'search'  => "return array( 'WC_Gateway_BACS', 'WC_Gateway_Cheque', 'WC_Gateway_COD' );",
+		'replace' => "return array( 'WC_Gateway_BACS', 'WC_Gateway_Cheque', 'WC_Gateway_COD', 'WC_Gateway_Paypal' );",
+		'run'     => $sends( 'testOnlyWhatIsPaidByHandIsOffered' ),
+		'expect'  => '/testOnlyWhatIsPaidByHandIsOffered/',
+	),
+	array(
+		'id'      => 'own-copy/without-the-access-to-a-store',
+		'clause'  => 'closed(): what opens the store of the pictures of this site does not go',
+		'file'    => $left,
+		'search'  => '$all = array_diff_key( $all, $access );',
+		'replace' => '$all = $all + $access;',
+		'run'     => $stays( 'testThePicturesOfAStoreGoWithoutTheAccessToIt' ),
+		'expect'  => '/testThePicturesOfAStoreGoWithoutTheAccessToIt/',
+	),
+	array(
+		'id'      => 'own-copy/no-newsletter-that-waits',
+		'clause'  => 'text(): a newsletter that waits is not sent, whoever allowed it',
+		'file'    => $quiet,
+		'search'  => "['mailpoet_allow_sending_in_non_production'][ PHP_INT_MAX ][] = array(\n\t'function'      => '__return_false',",
+		'replace' => "['mailpoet_allow_sending_in_non_production'][ PHP_INT_MAX ][] = array(\n\t'function'      => '__return_true',",
+		'run'     => $sends( 'testNoNewsletterThatWaitsIsLetGo' ),
+		'expect'  => '/testNoNewsletterThatWaitsIsLetGo/',
+	),
+	array(
+		'id'      => 'own-copy/paid-by-hand-in-blocks',
+		'clause'  => 'text(): the checkout of blocks knows no way to pay but those by hand',
+		'file'    => $quiet,
+		'search'  => '$all->unregister( $way );',
+		'replace' => '$all->get_all_registered();',
+		'run'     => $sends( 'testOnlyWhatIsPaidByHandIsInTheCheckoutOfBlocks' ),
+		'expect'  => '/testOnlyWhatIsPaidByHandIsInTheCheckoutOfBlocks/',
+	),
+	array(
+		'id'      => 'own-copy/where-the-site-keeps-its-store',
+		'clause'  => 'site_keeps(): the copy has its store beside the site only where a manifest there is that site\'s',
+		'file'    => $store,
+		'search'  => "self::\$site_keeps = false;",
+		'replace' => "self::\$site_keeps = true;",
+		'run'     => $keeps( 'testWithoutTheManifestOfThatSiteAnOwnCopyHasThePlaceOfEverySite' ),
+		'expect'  => '/testWithoutTheManifestOfThatSiteAnOwnCopyHasThePlaceOfEverySite/',
+	),
+	array(
+		'id'      => 'own-copy/the-empty-folder-beside-the-site',
+		'clause'  => 'uninstall(): the empty folder that goes is the one the store was in',
+		'file'    => $store,
+		'search'  => '$parent = self::beside( $id );',
+		'replace' => "\$parent = dirname( untrailingslashit( ABSPATH ) ) . '/' . self::PARENT;",
+		'run'     => $keeps( 'testUninstalledAnOwnCopyTakesItsFolderAndTheEmptyOneAboveIt' ),
+		'expect'  => '/testUninstalledAnOwnCopyTakesItsFolderAndTheEmptyOneAboveIt/',
 	),
 );

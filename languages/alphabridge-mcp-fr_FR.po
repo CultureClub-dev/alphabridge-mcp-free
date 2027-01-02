@@ -14370,3 +14370,6 @@ msgstr "Elle a besoin de l’extension « %s », qui reste sur la copie. Elle ne
 
 msgid "This is a code snippet of a snippet plugin: the site runs its content, so the content tools do not change it. The person can change it on the page of the snippet plugin in wp-admin."
 msgstr "Ceci est un extrait de code d'une extension d'extraits : le site exécute son contenu, les outils de contenu ne le modifient donc pas. La personne peut le modifier sur la page de cette extension dans wp-admin."
+
+msgid "This is a staging copy. It sends nothing to other services; this works only on the live site."
+msgstr "Ceci est une copie de staging. Elle n’envoie rien à d’autres services ; cela ne fonctionne que sur le site de production."

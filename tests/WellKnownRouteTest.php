@@ -21,6 +21,8 @@ use AB_MCP_OAuth;
 use AB_MCP_Preview_Protection;
 use AB_MCP_Settings;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use WP_REST_Request;
 
@@ -217,5 +219,26 @@ final class WellKnownRouteTest extends TestCase {
 		self::assertSame( 'Bearer resource_metadata="' . $address . '"', $challenge['headers']['www-authenticate'] ?? null );
 		self::assertSame( 'no-store', $challenge['headers']['cache-control'] ?? null );
 		self::assertSame( 'no-referrer', $challenge['headers']['referrer-policy'] ?? null );
+	}
+
+	/**
+	 * A staging copy this site made of itself (AB_MCP_OWN_COPY): with plain
+	 * permalinks too the 401 names the route, as the web server may hand
+	 * /.well-known/ below its folder to the site it lies in, and that one
+	 * can only redirect. At the root of a host it is a site like every other.
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function testThe401OfAnOwnCopyNamesTheRouteWithPlainPermalinksToo(): void {
+		define( 'AB_MCP_OWN_COPY', str_repeat( 'a', 32 ) );
+		foreach ( array(
+			'/staging/?rest_route=/'          => '/staging/?rest_route=/alphabridge/v1/oauth/protected-resource',
+			'/staging/index.php?rest_route=/' => '/staging/index.php?rest_route=/alphabridge/v1/oauth/protected-resource',
+			'/staging/wp-json/'               => '/staging/wp-json/alphabridge/v1/oauth/protected-resource',
+		) as $rest => $address ) {
+			$challenge = ab_test_wk_challenge( 'https://example.test/staging', 'https://example.test' . $rest );
+			self::assertSame( array( 401, 'Bearer resource_metadata="https://example.test' . $address . '"' ), array( $challenge['status'], $challenge['headers']['www-authenticate'] ?? null ), $rest );
+		}
+		self::assertSame( 'Bearer resource_metadata="https://example.test/.well-known/oauth-protected-resource/"', ab_test_wk_challenge( 'https://example.test', 'https://example.test/?rest_route=/' )['headers']['www-authenticate'] ?? null );
 	}
 }

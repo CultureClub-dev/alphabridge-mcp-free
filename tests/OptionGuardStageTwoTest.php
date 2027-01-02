@@ -83,6 +83,7 @@ final class OptionGuardStageTwoTest extends TestCase {
 		'ab_mcp_tokens', 'ab_mcp_pro_undo_index', 'auth_key', 'auth_salt', 'secret', 'secret_key', 'alloptions', 'notoptions',
 		'wp_user_roles', 'wpcode_snippets', 'mailserver_url', 'mailserver_login', 'mailserver_pass', 'mailserver_port', 'stripe_secret_key',
 		'secure_auth_key', 'secure_auth_salt', 'logged_in_key', 'logged_in_salt', 'nonce_key', 'nonce_salt', 'fs_accounts', 'my_plugin_salt',
+		'upload_path',
 	);
 
 	private FoldingOptionsWpdb $db;
@@ -128,6 +129,18 @@ final class OptionGuardStageTwoTest extends TestCase {
 		}
 		foreach ( array( 'salted_caramel', 'blog_salutation', 'saltire' ) as $name ) {
 			self::assertFalse( AB_MCP_Option_Guard::option_write_refused( $name ), $name . ' has no "_salt" in it' );
+		}
+	}
+
+	/** Another folder for the uploads could be the one of another site on the server, as the one a staging copy was made of. */
+	public function testTheFolderOfTheUploadsIsRefusedWithTheGeneralSentence(): void {
+		foreach ( array( 'upload_path', ' upload_path ', 'UPLOAD_PATH', 'vpload_path' ) as $name ) {
+			$says = 'This option is protected and cannot be changed via MCP. An administrator changes it in wp-admin, where WordPress or its plugin offers it.';
+			self::assertSame( $says, self::message( AB_MCP_Option_Guard::option_write_refused( $name ) ), $name );
+			self::assertSame( $says, self::message( AB_MCP_Option_Guard::confirmed_write_refused( $name ) ), $name );
+		}
+		foreach ( array( 'upload_url_path', 'uploads_use_yearmonth_folders' ) as $name ) {
+			self::assertFalse( AB_MCP_Option_Guard::option_write_refused( $name ), $name );
 		}
 	}
 

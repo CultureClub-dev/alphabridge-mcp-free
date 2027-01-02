@@ -1571,6 +1571,17 @@ function get_user_locale( $user = 0 ) {
 	return get_locale();
 }
 
+/** As for an administrator who reads wp-admin in another language: each switch is recorded in $GLOBALS['ab_test_switched'], null for the way back. */
+function switch_to_locale( $locale ) {
+	$GLOBALS['ab_test_switched'][] = (string) $locale;
+	return true;
+}
+
+function restore_previous_locale() {
+	$GLOBALS['ab_test_switched'][] = null;
+	return get_locale();
+}
+
 function determine_locale() {
 	return get_locale();
 }

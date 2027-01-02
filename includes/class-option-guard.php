@@ -337,6 +337,11 @@ class AB_MCP_Option_Guard {
 			'logged_in_salt'               => 'credential',
 			'nonce_key'                    => 'credential',
 			'nonce_salt'                   => 'credential',
+			// Where WordPress keeps the uploads of this site: another folder
+			// could be the one of another site on the server. A staging copy
+			// this site made of itself would write into the uploads it was
+			// copied from. Refused with the general sentence.
+			'upload_path'                  => 'credential',
 			// Freemius, which Pro bundles: the user and install keys of the
 			// licence, in one serialised value no needle hits.
 			'fs_accounts'                  => 'credential',

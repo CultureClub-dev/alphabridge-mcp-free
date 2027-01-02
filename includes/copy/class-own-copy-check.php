@@ -295,7 +295,7 @@ final class AB_MCP_Own_Copy_Check {
 	 *
 	 * @return bool
 	 */
-	private static function is_copy() {
+	public static function is_copy() {
 		return AB_MCP_Staging::ROLE_STAGING === AB_MCP_Staging::role() || '' !== AB_MCP_Sync_Copy::copy_line();
 	}
 

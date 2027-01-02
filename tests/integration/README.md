@@ -150,8 +150,10 @@ the file the self-check finds its test files served.
 While `AB_IT_ROOT/run/server-site-a` exists, a folder with a WordPress of its
 own is served as by the web server that file names, `nginx` or `htaccess`
 (`support/folder-router.php`, `OwnCopyAddressesTest`), and each request that
-runs PHP is noted in `server-site-a.log`. The case with a shop runs only where
-`AB_IT_WOOCOMMERCE` names the unpacked folder of WooCommerce.
+runs PHP is noted in `server-site-a.log`. The cases with a shop run only where
+`AB_IT_WOOCOMMERCE` names the unpacked folder of WooCommerce, those of
+`OwnCopyPluginsTest` only where `AB_IT_MAILPOET` and `AB_IT_OFFLOAD_MEDIA` name
+those of MailPoet and WP Offload Media.
 
 The sites' `wp-config.php` adds what a test environment needs and the
 plugin never sees: no mail leaves (`pre_wp_mail`), application passwords

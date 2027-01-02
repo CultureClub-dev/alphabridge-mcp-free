@@ -63,10 +63,10 @@ final class OwnCopyTablesTest extends TestCase {
 		ksort( $all );
 		self::assertGreaterThan( 3, count( $found ) );
 		self::assertSame( array( 'class-own-copy-db.php', 'class-own-copy.php' ), array_keys( $all ) );
-		self::assertSame( array( 'INSERT IGNORE INTO', 'UPDATE' ), $all['class-own-copy.php'], 'the row of the order, and nothing else' );
+		self::assertSame( array( 'INSERT IGNORE INTO', 'UPDATE', 'DELETE FROM' ), $all['class-own-copy.php'], 'the row of the order, and nothing else' );
 		$sent = array_count_values( $all['class-own-copy-db.php'] );
 		ksort( $sent );
-		self::assertSame( array( 'CREATE TABLE' => 2, 'DROP TABLE' => 1, 'EXECUTE' => 1, 'MYSQLI_OPT_CONNECT_TIMEOUT' => 1, 'PREPARE' => 1, 'REPLACE INTO' => 2, 'mysqli_errno' => 1 ), $sent, 'every statement is sent from one place' );
+		self::assertSame( array( 'CREATE TABLE' => 2, 'DROP TABLE' => 1, 'DROP VIEW' => 1, 'EXECUTE' => 1, 'MYSQLI_OPT_CONNECT_TIMEOUT' => 1, 'PREPARE' => 1, 'REPLACE INTO' => 2, 'mysqli_errno' => 1 ), $sent, 'every statement is sent from one place' );
 	}
 
 	#[TestWith( array( 'abs1_', self::ID, 'wp_posts' ) )]

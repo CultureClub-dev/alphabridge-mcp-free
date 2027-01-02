@@ -48,7 +48,7 @@ final class OwnCopyForwardTest extends TestCase {
 	/** What a request gets of this site: the code of its answer, false for none yet, and whether WordPress goes on with it. */
 	private function request( string $method, string $uri, string $badge = self::ID, string $url = 'https://example.com/staging' ): array {
 		file_put_contents( $this->root . '/staging/wp-config.php', "<?php\ndefine( 'AB_MCP_OWN_COPY', '$badge' );\n" );
-		$order = array( 'id' => self::ID, 'user_id' => 1, 'began' => 1, 'until' => 2, 'name' => 'staging', 'url' => $url, 'prefix' => 'abs1_', 'step' => 'report', 'at' => array(), 'figures' => array(), 'state' => 'done', 'code' => '', 'rev' => 9 );
+		$order = array( 'id' => self::ID, 'user_id' => 1, 'of' => '', 'began' => 1, 'until' => 2, 'name' => 'staging', 'url' => $url, 'prefix' => 'abs1_', 'step' => 'report', 'at' => array(), 'figures' => array(), 'state' => 'done', 'code' => '', 'rev' => 9 );
 		file_put_contents(
 			$this->root . '/request.php',
 			'<?php define( "ABSPATH", __DIR__ . "/" ); $_SERVER["REQUEST_METHOD"] = ' . var_export( $method, true ) . '; $_SERVER["REQUEST_URI"] = ' . var_export( $uri, true ) . ';

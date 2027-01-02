@@ -33,7 +33,7 @@ if ( false !== strpos( $path, '..' ) ) {
 }
 if ( is_dir( $root . $path ) && is_file( $root . rtrim( $path, '/' ) . '/index.php' ) ) {
 	if ( '/' !== substr( $path, -1 ) ) {
-		header( 'Location: ' . $path . '/', true, 301 );
+		header( 'Location: ' . $path . '/' . ( '' === ( $_SERVER['QUERY_STRING'] ?? '' ) ? '' : '?' . $_SERVER['QUERY_STRING'] ), true, 301 );
 		return true;
 	}
 	$script = $path . 'index.php';

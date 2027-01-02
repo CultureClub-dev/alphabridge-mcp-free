@@ -7,7 +7,10 @@
  * knows nothing of it.
  *
  * POST, JSON: { action, user, area?, meta?, gid?, name?, payload? (base64),
- * sha256?, now?, sync?: { dir, me, other, filter } } (sync: below).
+ * sha256?, now?, docroot?, call?, args?, sync?: { dir, me, other, filter } }
+ * (sync: below). docroot stands for the document root of the web server. The
+ * self-check of a proof asks these sites with served (AB_MCP_Test_Sync_Fetcher),
+ * which the one of the plugin refuses. call is a function of the site with args.
  *
  * Answers JSON: { ok: result } or { error: code, message, data }.
  *
@@ -30,6 +33,10 @@ $ab_it_note = static function ( array $sync, $what, $value = null ) {
 };
 if ( ! empty( $ab_it_in['sync']['dir'] ) ) {
 	$ab_it_note( $ab_it_in['sync'], 'begun' );
+}
+
+if ( isset( $ab_it_in['docroot'] ) ) {
+	$_SERVER['DOCUMENT_ROOT'] = (string) $ab_it_in['docroot'];
 }
 
 define( 'WP_USE_THEMES', false );
@@ -105,7 +112,12 @@ switch ( (string) $ab_it_in['action'] ) {
 		$ab_it_out = AB_MCP_Protected_Store::install_id( ! empty( $ab_it_in['make'] ) );
 		break;
 	case 'proof':
-		$ab_it_out = AB_MCP_Protected_Store::proof();
+		$ab_it_served = null;
+		if ( ! empty( $ab_it_in['served'] ) ) {
+			require_once AB_MCP_DIR . 'tests/integration/support/class-test-sync-fetcher.php';
+			$ab_it_served = new AB_MCP_Test_Sync_Fetcher( array( home_url() ) );
+		}
+		$ab_it_out = AB_MCP_Protected_Store::proof( $ab_it_served );
 		if ( $ab_it_out['available'] ) {
 			$ab_it_out['root'] = AB_MCP_Protected_Store::root();
 		}
@@ -129,6 +141,10 @@ switch ( (string) $ab_it_in['action'] ) {
 		break;
 	case 'cleanup':
 		$ab_it_out = AB_MCP_Protected_Store::cleanup( isset( $ab_it_in['now'] ) ? (int) $ab_it_in['now'] : null );
+		break;
+	case 'call':
+		require_once AB_MCP_DIR . 'includes/sync/class-sync-export.php';
+		$ab_it_out = call_user_func_array( (string) $ab_it_in['call'], (array) ( $ab_it_in['args'] ?? array() ) );
 		break;
 	default:
 		http_response_code( 400 );

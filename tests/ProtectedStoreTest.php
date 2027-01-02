@@ -364,6 +364,118 @@ final class ProtectedStoreTest extends TestCase {
 		self::assertTrue( AB_MCP_Protected_Store::owns( $folder, $id ) );
 	}
 
+	/* ------------------------------------------ a copy in its own folder */
+
+	/** The id of the store of the site, and of the copy in its folder. */
+	private const LIVE = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+	private const COPY = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+
+	/** Where the store of the WordPress in this folder would lie beside it, after what happens first (support/own-copy-store-probe.php). */
+	private function beside( string $in, array $do = array(), array $more = array(), string $sees = '' ): string {
+		is_dir( $this->dir . $in ) || mkdir( $this->dir . $in, 0700, true );
+		$case = $more + array( 'abspath' => $this->dir . $in, 'home' => 'https://example.com/' . basename( $in ), 'own' => true, 'id' => self::COPY, 'do' => $do );
+		$run  = proc_open( array( PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'error_reporting=-1', '-d', 'open_basedir=' . $sees, __DIR__ . '/support/own-copy-store-probe.php', (string) json_encode( $case ) ), array( 1 => array( 'pipe', 'w' ), 2 => array( 'pipe', 'w' ) ), $pipes );
+		$out  = (string) stream_get_contents( $pipes[1] );
+		self::assertSame( '', (string) stream_get_contents( $pipes[2] ) );
+		proc_close( $run );
+		$path = json_decode( $out, true );
+		self::assertIsString( $path, $out );
+		self::assertSame( $case['id'], basename( $path ) );
+		return substr( dirname( $path ), strlen( $this->dir ) );
+	}
+
+	/** The site in /h/site has its store beside it. */
+	private function site( array $over = array(), string $name = self::LIVE ): string {
+		$dir = $this->dir . '/h/ab-mcp-store/' . $name;
+		is_dir( $dir ) || mkdir( $dir, 0700, true );
+		is_dir( $this->dir . '/h/site' ) || mkdir( $this->dir . '/h/site', 0700, true );
+		file_put_contents( $dir . '/owner.json', json_encode( $over + array( 'format' => AB_MCP_Protected_Store::FORMAT, 'install_id' => $name, 'abspath' => realpath( $this->dir . '/h/site' ), 'database' => 'x', 'address' => 'https://example.com' ) ) );
+		return $dir;
+	}
+
+	public function testAnOwnCopyHasItsStoreWhereTheSiteItLiesInKeepsIts(): void {
+		$this->site();
+		self::assertSame( '/h/ab-mcp-store', $this->beside( '/h/site/staging' ) );
+		self::assertSame( '/h/ab-mcp-store', $this->beside( '/h/site/staging', array(), array( 'home' => 'http://example.com/staging' ) ), 'whatever the scheme' );
+		$this->site( array( 'address' => 'https://example.com/blog' ) );
+		self::assertSame( '/h/ab-mcp-store', $this->beside( '/h/site/staging', array(), array( 'home' => 'https://example.com/blog/staging' ) ) );
+	}
+
+	public function testWithoutTheManifestOfThatSiteAnOwnCopyHasThePlaceOfEverySite(): void {
+		$its = '/h/site/ab-mcp-store';
+		self::assertSame( $its, $this->beside( '/h/site/staging' ), 'no folder' );
+		mkdir( $this->dir . '/h/ab-mcp-store', 0700 );
+		self::assertSame( $its, $this->beside( '/h/site/staging' ), 'an empty one' );
+		foreach ( array( 'format' => 'ab-mcp-store/2', 'abspath' => $this->dir . '/h', 'address' => 'https://example.org' ) as $name => $value ) {
+			$this->site( array( $name => $value ) );
+			self::assertSame( $its, $this->beside( '/h/site/staging' ), $name );
+		}
+		$this->site( array( 'address' => 'https://example.com/staging' ) );
+		self::assertSame( $its, $this->beside( '/h/site/staging' ), 'the address of the copy itself' );
+		$this->site();
+		self::assertSame( $its, $this->beside( '/h/site/staging', array(), array( 'home' => 'https://example.com' ) ), 'an address without a folder' );
+		self::assertSame( $its, $this->beside( '/h/site/staging', array(), array( 'own' => false ) ), 'not a copy this site made' );
+		self::assertSame( '/h/site/deeper/ab-mcp-store', $this->beside( '/h/site/deeper/staging' ), 'the copy was moved' );
+		self::assertSame( $its, $this->beside( '/h/site/staging', array(), array(), dirname( __DIR__ ) . PATH_SEPARATOR . $this->dir . '/h/site' ), 'PHP may not see it' );
+
+		$dir = $this->site();
+		file_put_contents( $dir . '/owner.json', str_repeat( ' ', 4097 ), FILE_APPEND );
+		self::assertSame( $its, $this->beside( '/h/site/staging' ), 'too large' );
+		file_put_contents( $dir . '/owner.json', '{"format":' );
+		self::assertSame( $its, $this->beside( '/h/site/staging' ), 'broken' );
+		$this->site();
+		rename( $dir . '/owner.json', $dir . '/other.json' );
+		symlink( $dir . '/other.json', $dir . '/owner.json' );
+		self::assertSame( $its, $this->beside( '/h/site/staging' ), 'its manifest is a link' );
+		unlink( $dir . '/owner.json' );
+		$this->site();
+		rename( $dir, $this->dir . '/away' );
+		symlink( $this->dir . '/away', $dir );
+		self::assertSame( $its, $this->beside( '/h/site/staging' ), 'its folder is a link' );
+		self::assertSame( array( self::LIVE ), array_values( array_diff( (array) scandir( $this->dir . '/h/ab-mcp-store' ), array( '.', '..' ) ) ), 'nothing was made' );
+		self::assertFileDoesNotExist( $this->dir . $its );
+	}
+
+	/** No more folders are looked at than this; a name that is no id is none of them. */
+	public function testItLooksAtFiftyFoldersAtMost(): void {
+		mkdir( $this->dir . '/h/ab-mcp-store/.ab-tmp-x', 0700, true );
+		for ( $n = 1; $n < 50; $n++ ) {
+			mkdir( $this->dir . '/h/ab-mcp-store/' . sprintf( '%032x', $n ), 0700 );
+		}
+		$this->site();
+		self::assertSame( '/h/ab-mcp-store', $this->beside( '/h/site/staging' ) );
+		mkdir( $this->dir . '/h/ab-mcp-store/' . sprintf( '%032x', 50 ), 0700 );
+		self::assertSame( '/h/site/ab-mcp-store', $this->beside( '/h/site/staging' ) );
+	}
+
+	/** Its packages and restore points stay where they are when the site gives its store up; a manifest that does not read now takes them away from nobody. */
+	public function testAnOwnCopyKeepsTheStoreItHas(): void {
+		$live = $this->site();
+		self::assertSame( '/h/ab-mcp-store', $this->beside( '/h/site/staging', array( 'make' ) ) );
+		self::remove( $live );
+		self::assertSame( '/h/ab-mcp-store', $this->beside( '/h/site/staging' ) );
+		$mine = $this->dir . '/h/ab-mcp-store/' . self::COPY . '/owner.json';
+		$text = (string) file_get_contents( $mine );
+		file_put_contents( $mine, '' );
+		self::assertSame( '/h/ab-mcp-store', $this->beside( '/h/site/staging' ), 'not read now' );
+		file_put_contents( $mine, str_replace( '/staging"', '/other"', $text ) );
+		self::assertSame( '/h/site/ab-mcp-store', $this->beside( '/h/site/staging' ), 'of another one' );
+	}
+
+	public function testUninstalledAnOwnCopyTakesItsFolderAndTheEmptyOneAboveIt(): void {
+		$live   = $this->site();
+		$before = (string) file_get_contents( $live . '/owner.json' );
+		$this->beside( '/h/site/staging', array( 'make' ) );
+		self::assertFileExists( $this->dir . '/h/ab-mcp-store/' . self::COPY . '/owner.json' );
+		$this->beside( '/h/site/staging', array( 'uninstall' ) );
+		self::assertFileDoesNotExist( $this->dir . '/h/ab-mcp-store/' . self::COPY );
+		self::assertSame( $before, file_get_contents( $live . '/owner.json' ) );
+		$this->beside( '/h/site/staging', array( 'make' ) );
+		self::remove( $live );
+		$this->beside( '/h/site/staging', array( 'uninstall' ) );
+		self::assertFileDoesNotExist( $this->dir . '/h/ab-mcp-store' );
+	}
+
 	/* ------------------------------------------------- without a store */
 
 	public function testWithoutAStoreNothingIsWrittenAndTheWayIsNamed(): void {

@@ -37,6 +37,7 @@
  *  - unread: the database does not say what is there;
  *  - not_ours: the badge is missing or another one;
  *  - taken (take()): the prefix is somebody else's;
+ *  - more (drop_all()): the time is up, and something is left;
  *  - create, drop, write: the database refused; refused() says which table,
  *    and the number of its error;
  *  - row_big: a row is larger than what the database takes at once (size in
@@ -71,6 +72,12 @@ final class AB_MCP_Own_Copy_Db {
 
 	/** The error of a text that is none in its character set. */
 	const NO_TEXT = 1300;
+
+	/** The error of a table that is not there. */
+	const NO_TABLE = 1146;
+
+	/** The errors of a table another one has a foreign key to. */
+	const TIED = array( 1217, 1451, 3730 );
 
 	/** @var string The id of the order. */
 	private $id;
@@ -205,30 +212,56 @@ final class AB_MCP_Own_Copy_Db {
 	}
 
 	/**
-	 * Remove every table of the copy, the badge last, and only once nothing
-	 * else is left: what stands under the prefix without it would be
-	 * nobody's. Nothing goes where another WordPress has come to stand under
-	 * the prefix (abs1_shop_options beside abs1_options): outside, and
+	 * Whose what has the prefix is, before anything of it goes.
+	 *
+	 * @return string Code: '' of this order, also where drop_all() began;
+	 *                none: nothing has the prefix; not_ours; outside as
+	 *                drop_all() says it; unread.
+	 */
+	public function whose() {
+		$badge = $this->badge();
+		$names = $this->names();
+		if ( false === $badge || null === $names ) {
+			return 'unread';
+		}
+		if ( array() === $names ) {
+			return 'none';
+		}
+		if ( $this->id !== $badge || ! $this->inside( $this->prefix . self::BADGE ) ) {
+			return 'not_ours';
+		}
+		return $this->shared( $names ) ? 'outside' : '';
+	}
+
+	/**
+	 * Remove every table and every view of the copy, the badge last, and only
+	 * once nothing else is left: what stands under the prefix without it would
+	 * be nobody's. Nothing goes where another WordPress has come to stand
+	 * under the prefix (abs1_shop_options beside abs1_options): outside, and
 	 * refused() names a table of it.
 	 *
+	 * A table another one has a foreign key to comes once more after the
+	 * others, as long as a round removes any. Foreign keys are never switched
+	 * off: a table of this site may have one to a table of the copy, and that
+	 * one stays (drop). What comes under the prefix after the first round
+	 * began stays as well, and stops it (drop): a later call sees whose it is.
+	 *
+	 * @param float $until When the time is used up (microtime( true )): more,
+	 *                     after one table at least.
 	 * @return string Code.
 	 */
-	public function drop_all() {
-		// Here and not above: it loads the classes of the takeover with it, which an order does without until then.
-		require_once __DIR__ . '/class-own-copy-check.php';
-		foreach ( array( true, false ) as $remove ) {
+	public function drop_all( $until = INF ) {
+		$todo = null;
+		do {
 			$names = $this->names();
 			if ( null === $names ) {
 				return 'unread';
 			}
-			foreach ( AB_MCP_Own_Copy_Check::other_installations( $names, $this->prefix ) as $other ) {
-				$this->refused = array(
-					'table' => $other . 'options',
-					'error' => 0,
-				);
+			if ( $this->shared( $names ) ) {
 				return 'outside';
 			}
-			if ( $remove ) {
+			if ( null === $todo ) {
+				$todo  = $names;
 				$badge = $this->prefix . self::BADGE;
 				$code  = $this->write( 'REPLACE INTO ' . self::quoted( $badge ) . ' ( id ) VALUES ( 1 )', $badge, 'drop', $this->id );
 				// A database that is full takes no row, but removes tables.
@@ -236,16 +269,37 @@ final class AB_MCP_Own_Copy_Db {
 					return $code;
 				}
 			}
-			foreach ( array_filter( $names, array( $this, 'inside' ) ) as $name ) {
-				if ( $this->is_badge( $name ) ) {
+			$tied = null;
+			$had  = count( $todo );
+			foreach ( $names as $name => $kind ) {
+				if ( ! $this->inside( $name ) || $this->is_badge( $name ) ) {
 					continue;
 				}
-				$code = $remove ? $this->remove( $name ) : 'drop';
+				if ( ! isset( $todo[ $name ] ) ) {
+					// It went and is there again, or it is new.
+					$this->refused = array(
+						'table' => $name,
+						'error' => 0,
+					);
+					return 'drop';
+				}
+				$code = $this->remove( $name, $kind );
+				if ( 'drop' === $code && in_array( $this->refused['error'], self::TIED, true ) ) {
+					$tied = $tied ?? $this->refused;
+					continue;
+				}
 				if ( '' !== $code ) {
-					$this->refused['table'] = $name;
 					return $code;
 				}
+				unset( $todo[ $name ] );
+				if ( microtime( true ) >= $until ) {
+					return 'more';
+				}
 			}
+		} while ( count( $todo ) < $had );
+		if ( null !== $tied ) {
+			$this->refused = $tied;
+			return 'drop';
 		}
 		return $this->remove( $this->prefix . self::BADGE );
 	}
@@ -392,6 +446,50 @@ final class AB_MCP_Own_Copy_Db {
 	/* -------------------------------------------- what is there, read only */
 
 	/**
+	 * The value of an option of the copy, also while it goes.
+	 *
+	 * @param string $name Name.
+	 * @return string|null|false Null where there is none, or the prefix is not
+	 *                           this order's; false where the database does not
+	 *                           answer.
+	 */
+	public function option( $name ) {
+		global $wpdb;
+		$badge = $this->badge();
+		$table = $this->prefix . 'options';
+		if ( $this->id !== $badge || ! $this->inside( $table ) ) {
+			return false === $badge ? false : null;
+		}
+		$quiet = $wpdb->suppress_errors( true );
+		$rows  = $wpdb->query( $wpdb->prepare( 'SELECT option_value FROM ' . self::quoted( $table ) . ' WHERE option_name = %s', $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.NotPrepared -- what is there now; the name is quoted.
+		$error = self::error( $rows );
+		$value = $rows ? (string) $wpdb->get_var( null ) : null;
+		$wpdb->suppress_errors( $quiet );
+		return false === $rows && self::NO_TABLE !== $error ? false : $value;
+	}
+
+	/**
+	 * Whether another WordPress stands under the prefix; refused() then names
+	 * a table of it.
+	 *
+	 * @param array<string,string> $names names().
+	 * @return bool
+	 */
+	private function shared( array $names ) {
+		// Here and not above: it loads the classes of the takeover with it, which an order does without until then.
+		require_once __DIR__ . '/class-own-copy-check.php';
+		$others = AB_MCP_Own_Copy_Check::other_installations( array_keys( $names ), $this->prefix );
+		if ( array() === $others ) {
+			return false;
+		}
+		$this->refused = array(
+			'table' => $others[0] . 'options',
+			'error' => 0,
+		);
+		return true;
+	}
+
+	/**
 	 * Whether a table may be one of this copy at all, by the names alone.
 	 *
 	 * @param string $table Table.
@@ -434,40 +532,42 @@ final class AB_MCP_Own_Copy_Db {
 	}
 
 	/**
-	 * The names of the tables under the prefix, in upper or lower case. All
-	 * names are read and compared here: in a pattern of the database the
-	 * underscore of the prefix would stand for any letter.
+	 * What stands under the prefix, in upper or lower case. All names are read
+	 * and compared here: in a pattern of the database the underscore of the
+	 * prefix would stand for any letter.
 	 *
-	 * @return string[]|null Null where the database does not answer.
+	 * @return array<string,string>|null The kind of each (BASE TABLE, VIEW) by
+	 *                                   its name; null where the database does
+	 *                                   not answer.
 	 */
 	private function names() {
 		global $wpdb;
 		$quiet = $wpdb->suppress_errors( true );
-		$names = $wpdb->query( 'SHOW TABLES' ) ? $wpdb->get_col( null ) : array(); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- what is there now.
+		$names = $wpdb->query( 'SHOW FULL TABLES' ) ? $wpdb->get_col( null ) : array(); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- what is there now.
+		$kinds = array() === $names ? array() : $wpdb->get_col( null, 1 );
 		$wpdb->suppress_errors( $quiet );
 		// No table at all is no answer either: this site has some.
 		if ( array() === $names ) {
 			return null;
 		}
-		$prefix = $this->prefix;
-		return array_values(
-			array_filter(
-				$names,
-				static function ( $name ) use ( $prefix ) {
-					return 0 === strncasecmp( $name, $prefix, strlen( $prefix ) );
-				}
-			)
-		);
+		$own = array();
+		foreach ( $names as $n => $name ) {
+			if ( 0 === strncasecmp( $name, $this->prefix, strlen( $this->prefix ) ) ) {
+				$own[ $name ] = (string) $kinds[ $n ];
+			}
+		}
+		return $own;
 	}
 
 	/* ------------------------------------------------------------ writing */
 
 	/**
-	 * @param string $table Table of the copy, the badge too.
+	 * @param string $table Table of the copy, the badge too, or a view.
+	 * @param string $kind  Its kind, as names() says.
 	 * @return string Code.
 	 */
-	private function remove( $table ) {
-		return $this->write( 'DROP TABLE IF EXISTS ' . self::quoted( $table ), $table, 'drop', $this->id );
+	private function remove( $table, $kind = '' ) {
+		return $this->write( ( 'VIEW' === $kind ? 'DROP VIEW IF EXISTS ' : 'DROP TABLE IF EXISTS ' ) . self::quoted( $table ), $table, 'drop', $this->id );
 	}
 
 	/**

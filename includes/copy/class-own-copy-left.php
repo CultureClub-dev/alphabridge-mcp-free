@@ -11,6 +11,10 @@
  * THE LIST STANDS HERE ONLY, each entry with its reason: TABLES, of which no
  * row goes; ROWS, by what one column says; GO, what goes of the options of
  * AlphaBridge, and of no other one; SETTINGS, what goes of its settings.
+ * STORES says what goes of the access to a store of pictures outside the
+ * server: nothing. The copy shows the pictures of this site from there and
+ * could delete them there. What the plugin has set besides goes, so they are
+ * shown.
  * Three more things are no names: an account goes without the key that sets
  * its password anew (row()); the folder and the address of the uploads go
  * only where they are those of the copy (elsewhere()); and what has the
@@ -70,6 +74,8 @@ final class AB_MCP_Own_Copy_Left {
 				'secret_key',
 				// The connections of the AI, the keys and the id of this site, its copies, its order, undo, locks: all but GO.
 				'ab_mcp_*',
+				// The access to a store of pictures outside the server, where it is a row of its own.
+				...self::STORE_ROWS,
 			),
 		),
 		'usermeta'                => array(
@@ -126,6 +132,43 @@ final class AB_MCP_Own_Copy_Left {
 		'staging_first',
 		// By which rule ab_mcp_tool_state is read.
 		'tool_state_legacy',
+	);
+
+	/**
+	 * Options that do not go: an access to a store of pictures that is a row of
+	 * its own. The copy reads none of them either, where somebody fills one in
+	 * (AB_MCP_Own_Copy_Quiet).
+	 */
+	const STORE_ROWS = array(
+		// Of the plugin before WP Offload Media, of WP-Stateless and of Media Cloud.
+		'aws_settings',
+		// What WP Offload Media notes of the settings that stand in the wp-config.php, with a key that is a file (in small letters, as names are compared).
+		'as3cf_constant_as3cf_settings',
+		'as3cf_constant_wpos3_settings',
+		'sm_key_json',
+		'mcloud-storage-s3-access-key',
+		'mcloud-storage-s3-secret',
+		'mcloud-storage-s3-use-credential-provider',
+		'mcloud-storage-google-credentials',
+		'mcloud-storage-application-default-credentials',
+		'mcloud-storage-backblaze-account-id',
+		'mcloud-storage-backblaze-key',
+		'mcloud-storage-bunnycdn-apikey',
+		'mcloud-storage-supabase-key',
+		// The names Media Cloud had for them before; it takes them over as it starts.
+		'ilab-media-s3-access-key',
+		'ilab-media-s3-secret',
+		'ilab-media-google-credentials',
+		'ilab-media-backblaze-account-id',
+		'ilab-media-backblaze-key',
+	);
+
+	/** Options that go without these fields, and are read without them in the copy: the access to a store of pictures. */
+	const STORES = array(
+		// WP Offload Media: keys by their names of today and before, the role of the server, a file with a key.
+		'tantan_wordpress_s3' => array( 'access-key-id', 'secret-access-key', 'aws-access-key-id', 'aws-secret-access-key', 'use-server-roles', 'key-file', 'key-file-path' ),
+		// Advanced Media Offloader: of each service it knows.
+		'advmo_credentials'   => array( 'key', 'secret' ),
 	);
 
 	/** @var array{address:string,folders:string[],prefix:string,options:string,usermeta:string,users:string} This site. */
@@ -222,6 +265,14 @@ final class AB_MCP_Own_Copy_Left {
 			if ( 'options' === $kind && self::OPTIONS === $says && isset( $place['option_value'] ) ) {
 				$row[ $place['option_value'] ] = self::settings( (string) $row[ $place['option_value'] ] );
 			}
+			$store = strtolower( $says );
+			if ( 'options' === $kind && isset( self::STORES[ $store ], $place['option_value'] ) ) {
+				$set = self::closed( $store, (string) $row[ $place['option_value'] ] );
+				if ( null === $set ) {
+					return null;
+				}
+				$row[ $place['option_value'] ] = $set;
+			}
 		}
 		if ( 'users' === $kind && isset( $place['user_activation_key'] ) ) {
 			// Who has a link that sets a password anew has it for this site.
@@ -306,6 +357,29 @@ final class AB_MCP_Own_Copy_Left {
 		$all = @unserialize( $raw, array( 'allowed_classes' => false ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize -- a row that does not read gives no setting; no class is made.
 		$all = is_array( $all ) ? array_filter( array_intersect_key( $all, array_flip( self::SETTINGS ) ), 'is_scalar' ) : array();
 		return serialize( array( 'site_mode' => 'read' ) + $all ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- as WordPress stores it.
+	}
+
+	/**
+	 * What a plugin has set for a store of pictures, without the access to it.
+	 *
+	 * @param string $name One of STORES.
+	 * @param string $raw  The row of this site.
+	 * @return string|null Null where nobody can read it: the access could be in there.
+	 */
+	private static function closed( $name, $raw ) {
+		$all = @unserialize( $raw, array( 'allowed_classes' => false ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize -- a row that does not read stays away; no class is made.
+		if ( ! is_array( $all ) ) {
+			return null;
+		}
+		$access = array_flip( self::STORES[ $name ] );
+		if ( 'advmo_credentials' === $name ) {
+			foreach ( $all as $service => $set ) {
+				$all[ $service ] = is_array( $set ) ? array_diff_key( $set, $access ) : $set;
+			}
+		} else {
+			$all = array_diff_key( $all, $access );
+		}
+		return serialize( $all ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- as WordPress stores it.
 	}
 
 	/**

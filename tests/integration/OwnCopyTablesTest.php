@@ -382,16 +382,24 @@ final class OwnCopyTablesTest extends TestCase {
 		self::assertSame( array(), self::names( 'abs' ) );
 	}
 
-	public function testWhereSomethingIsLeftThatIsNoTableTheBadgeStays(): void {
+	/** A plugin on the copy makes a table anew while they go. */
+	public function testWhereSomethingIsThereAgainTheBadgeStays(): void {
 		self::at_tables();
 		self::made_all();
-		self::sql( 'CREATE VIEW abs1_a_view AS SELECT 1 AS one' );
-		$this->undo[] = static fn() => self::sql( 'DROP VIEW IF EXISTS abs1_a_view' );
+		$again = false;
+		$this->filter( 'query', static function ( string $sql ) use ( &$again ): string {
+			if ( ! $again && false !== strpos( $sql, 'DROP TABLE IF EXISTS `abs1_users`' ) ) {
+				$again = true;
+				self::sql( 'DROP TABLE IF EXISTS abs1_comments' );
+				self::sql( 'CREATE TABLE abs1_comments ( id INT NOT NULL PRIMARY KEY )' );
+			}
+			return $sql;
+		} );
 		self::assertSame(
-			array( 'drop', array( 'table' => 'abs1_a_view', 'error' => 0 ) ),
+			array( 'drop', array( 'table' => 'abs1_comments', 'error' => 0 ) ),
 			self::locked( static fn( Db $db ): array => array( $db->drop_all(), $db->refused() ) )
 		);
-		self::assertSame( array( 'abs1_a_view', 'abs1_' . Db::BADGE ), self::names( 'abs' ) );
+		self::assertSame( array( 'abs1_' . Db::BADGE, 'abs1_comments' ), self::names( 'abs' ) );
 	}
 
 	/** wpdb connects anew by itself and sends the statement again; the lock went with the old connection. */

@@ -382,6 +382,10 @@ class AB_MCP_OAuth {
 	 * permalinks (its resource has no query) points to its own REST route of
 	 * the protected-resource metadata (WELL_KNOWN_ROUTES), which it serves
 	 * whatever its web server does with /.well-known/ in the subfolder.
+	 * So does a staging copy a site made of itself (AB_MCP_OWN_COPY), with
+	 * plain permalinks too: nginx hands /.well-known/ in the subfolder to the
+	 * site the copy lies in, which could only redirect to the copy, and
+	 * Claude's servers follow no redirect.
 	 * Otherwise, the URL is the issuer followed by
 	 * /.well-known/oauth-protected-resource and the path component of the
 	 * resource URL. Its query is omitted. Such a site serves the route too,
@@ -391,7 +395,7 @@ class AB_MCP_OAuth {
 	 * @return string
 	 */
 	public static function resource_metadata_url() {
-		if ( ! self::home_in_subfolder() || null !== wp_parse_url( self::resource(), PHP_URL_QUERY ) ) {
+		if ( ! self::home_in_subfolder() || ( ! defined( 'AB_MCP_OWN_COPY' ) && null !== wp_parse_url( self::resource(), PHP_URL_QUERY ) ) ) {
 			$path = (string) wp_parse_url( self::resource(), PHP_URL_PATH );
 			return self::issuer() . '/.well-known/oauth-protected-resource' . $path;
 		}

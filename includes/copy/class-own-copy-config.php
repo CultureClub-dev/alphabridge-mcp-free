@@ -30,6 +30,7 @@
  *  - keys and salts of its own, so nothing signed here counts there;
  *  - WP_ENVIRONMENT_TYPE staging, and no task that waits: wp-cron.php ends
  *    here whoever calls it, and no visit starts it;
+ *  - nothing it sends reaches anybody (AB_MCP_Own_Copy_Quiet);
  *  - no object-cache.php, whoever puts one there: it could empty the whole
  *    cache of this site. WordPress takes hooks that stand in $wp_filter
  *    before it loads (WP_Hook::build_preinitialized_hooks());
@@ -53,6 +54,7 @@ require_once __DIR__ . '/class-own-copy.php';
 require_once __DIR__ . '/class-own-copy-access.php';
 require_once __DIR__ . '/class-own-copy-db.php';
 require_once __DIR__ . '/class-own-copy-dir.php';
+require_once __DIR__ . '/class-own-copy-quiet.php';
 
 /**
  * Class AB_MCP_Own_Copy_Config
@@ -255,7 +257,7 @@ final class AB_MCP_Own_Copy_Config {
 		foreach ( $set as $name => $value ) {
 			$text .= "define( '$name', $value );\n";
 		}
-		return $text . "\n\$table_prefix = '" . $order['prefix'] . "';\n" . <<<'PHP'
+		return $text . "\n\$table_prefix = '" . $order['prefix'] . "';\n" . AB_MCP_Own_Copy_Quiet::text( $order ) . <<<'PHP'
 
 // No object-cache.php is loaded here: it could empty the cache of the live site.
 $GLOBALS['wp_filter']['enable_loading_object_cache_dropin'][ PHP_INT_MAX ][] = array(

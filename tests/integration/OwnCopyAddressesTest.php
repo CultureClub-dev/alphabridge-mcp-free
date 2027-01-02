@@ -18,8 +18,6 @@ declare( strict_types = 1 );
 namespace AlphaBridge\Tests\Integration;
 
 use AB_MCP_IT_Sites;
-use AB_MCP_Own_Copy as Copy;
-use AB_MCP_Own_Copy_Addresses as Addresses;
 use AB_MCP_Own_Copy_Config as Config;
 use AB_MCP_Own_Copy_Forward as Forward;
 use AB_MCP_Own_Copy_Inside as Inside;
@@ -28,27 +26,20 @@ use PHPUnit\Framework\TestCase;
 use WP_Error;
 use WP_HTML_Tag_Processor;
 
-require_once __DIR__ . '/support/trait-own-copy-folder.php';
-foreach ( array( 'addresses', 'forward', 'inside' ) as $name ) {
-	if ( is_file( AB_MCP_DIR . "includes/copy/class-own-copy-$name.php" ) ) {
-		require_once AB_MCP_DIR . "includes/copy/class-own-copy-$name.php";
-	}
-}
+require_once __DIR__ . '/support/trait-own-copy-stands.php';
 
 final class OwnCopyAddressesTest extends TestCase {
 
 	use OwnCopyFolder {
 		setUpBeforeClass as private anew;
 	}
+	use OwnCopyStands;
 
 	/** The name of the copy, which every page of it has in its title and no page of this site. */
 	private const ITS = 'The copy';
 
 	/** @var array<string,int> The contents of both, by name. */
 	private static $ids = array();
-
-	/** @var array<string,string> The cookies of the browser, each as name=value. */
-	private $cookies = array();
 
 	public static function setUpBeforeClass(): void {
 		self::anew();
@@ -80,134 +71,6 @@ final class OwnCopyAddressesTest extends TestCase {
 
 	/* ------------------------------------------------------------ helpers */
 
-	/** The sites have this web server until the end of the case. */
-	private function server( string $is ): void {
-		$file = self::ways();
-		if ( ! is_file( $file ) ) {
-			$this->undo[] = static fn() => array_map( 'unlink', array_filter( array( $file, $file . '.log' ), 'is_file' ) );
-		}
-		file_put_contents( $file, $is );
-	}
-
-	private static function ways(): string {
-		return dirname( AB_MCP_IT_Sites::docroot( 'a' ) ) . '/run/server-' . basename( AB_MCP_IT_Sites::docroot( 'a' ) );
-	}
-
-	/** What PHP ran for since the last time: who got it, the method and the address. */
-	private static function ran(): array {
-		$log = self::ways() . '.log';
-		$ran = is_file( $log ) ? (array) file( $log, FILE_IGNORE_NEW_LINES ) : array();
-		file_put_contents( $log, '' );
-		return $ran;
-	}
-
-	/** Every request since the last time went to the copy. */
-	private static function only_the_copy( string $why = '' ): void {
-		$ran = self::ran();
-		self::assertNotSame( array(), $ran, $why );
-		self::assertSame( array(), preg_grep( '/^copy /', $ran, PREG_GREP_INVERT ), $why );
-	}
-
-	/** A copy with every row and a WordPress of its own stands, open to everybody and with a name of its own. What the worker says of its addresses. */
-	private function stands( string $server, ?callable $before = null ): string {
-		global $wpdb;
-		$this->server( $server );
-		$live         = WP_CONTENT_DIR . '/mu-plugins';
-		$made         = ! is_dir( $live ) && mkdir( $live );
-		$this->undo[] = static function () use ( $live, $made ): void {
-			unlink( $live . '/it-visits.php' );
-			$made && rmdir( $live );
-			foreach ( array( 'it_took_', 'it_added_' ) as $name ) {
-				self::sql( "DELETE FROM {$GLOBALS['wpdb']->options} WHERE option_name LIKE '$name%'" );
-			}
-		};
-		copy( __DIR__ . '/support/own-copy-visits.php', $live . '/it-visits.php' );
-		if ( class_exists( Forward::class, false ) ) {
-			$this->undo[] = static fn() => Forward::off();
-		}
-		self::at_config_with_rows();
-		self::made();
-		foreach ( (array) glob( ABSPATH . '*.php' ) as $file ) {
-			if ( 'wp-config.php' !== basename( $file ) ) {
-				copy( $file, self::folder( '/' . basename( $file ) ) );
-			}
-		}
-		exec( 'cp -R ' . escapeshellarg( ABSPATH . 'wp-admin' ) . ' ' . escapeshellarg( self::folder( '/wp-admin' ) ), $out, $failed );
-		self::assertSame( 0, $failed );
-		symlink( ABSPATH . 'wp-includes', self::folder( '/wp-includes' ) );
-		mkdir( self::folder( '/wp-content/mu-plugins' ), 0755, true );
-		mkdir( self::folder( '/wp-content/plugins' ) );
-		copy( __DIR__ . '/support/own-copy-visits.php', self::folder( '/wp-content/mu-plugins/it-visits.php' ) );
-		symlink( WP_CONTENT_DIR . '/themes', self::folder( '/wp-content/themes' ) );
-		foreach ( (array) glob( WP_PLUGIN_DIR . '/*' ) as $plugin ) {
-			symlink( $plugin, self::folder( '/wp-content/plugins/' . basename( $plugin ) ) );
-		}
-		self::sql( $wpdb->prepare( "UPDATE abs1_options SET option_value = %s WHERE option_name = 'blogname'", self::ITS ) );
-		if ( null !== $before ) {
-			$before();
-		}
-		$way = '';
-		if ( class_exists( Addresses::class, false ) ) {
-			$done = static fn(): array => array( 'done' => true, 'at' => array(), 'code' => '' );
-			$said = Copy::go_on( Copy::state()['id'], array( 'files' => $done, 'report' => static function ( array $order ) use ( &$way ): array {
-				$said = Addresses::run( $order );
-				if ( $said['done'] ) {
-					$way = $said['at']['addresses'];
-					self::assertSame( '', Config::open( $order ) );
-				}
-				return $said;
-			} ) );
-			self::assertSame( array( 'state' => 'done', 'code' => '' ), $said );
-		} else {
-			$file = self::folder( '/wp-config.php' );
-			file_put_contents( $file, "<?php\n" . explode( Config::READY, (string) file_get_contents( $file ), 2 )[1] );
-		}
-		self::ran();
-		return $way;
-	}
-
-	/** One request as a browser makes it, with its cookies, and every redirect it follows: the last answer, its address, and where each redirect led (hops). */
-	private function goes( string $address, array $args = array() ): array {
-		$hops = array();
-		$url  = 0 === strpos( $address, '/' ) ? self::address() . $address : $address;
-		for ( $n = 0; $n < 6; $n++ ) {
-			$args['headers']['Cookie'] = implode( '; ', $this->cookies );
-			$said                      = wp_remote_request( $url, $args + array( 'method' => 'GET', 'redirection' => 0, 'timeout' => 60 ) );
-			self::assertIsArray( $said, $url );
-			foreach ( (array) ( wp_remote_retrieve_headers( $said )['set-cookie'] ?? array() ) as $cookie ) {
-				list( $name, $value )   = explode( '=', explode( ';', $cookie )[0], 2 );
-				$this->cookies[ $name ] = "$name=$value";
-			}
-			$status = (int) wp_remote_retrieve_response_code( $said );
-			$to     = (string) wp_remote_retrieve_header( $said, 'location' );
-			if ( $status < 300 || $status > 399 || '' === $to ) {
-				break;
-			}
-			$hops[] = $status . ' ' . $to;
-			$url    = 0 === strpos( $to, '/' ) ? self::address() . $to : $to;
-			if ( 303 === $status || ( $status < 303 && 'POST' === ( $args['method'] ?? '' ) ) ) {
-				$args = array_diff_key( array( 'method' => 'GET' ) + $args, array( 'body' => '' ) );
-			}
-		}
-		return array( 'status' => $status, 'body' => (string) wp_remote_retrieve_body( $said ), 'url' => $url, 'hops' => $hops, 'headers' => wp_remote_retrieve_headers( $said )->getAll() );
-	}
-
-	/** One request without what follows. */
-	private function goes_once( string $path, array $args = array() ): array {
-		$said = wp_remote_request( self::address() . $path, $args + array( 'redirection' => 0, 'timeout' => 60 ) );
-		self::assertIsArray( $said );
-		return array( 'status' => (int) wp_remote_retrieve_response_code( $said ), 'body' => (string) wp_remote_retrieve_body( $said ), 'headers' => wp_remote_retrieve_headers( $said )->getAll() );
-	}
-
-	/** What the forms and the addresses of it_add left in the options of this WordPress. */
-	private static function took( string $prefix, string $name = 'it_took_' ): array {
-		return $GLOBALS['wpdb']->get_col( "SELECT option_value FROM {$prefix}options WHERE option_name LIKE '$name%' ORDER BY option_value" );
-	}
-
-	private static function live_prefix(): string {
-		return (string) $GLOBALS['wpdb']->prefix;
-	}
-
 	private static function option_of_this_site(): ?string {
 		return self::one( "SELECT option_value FROM {$GLOBALS['wpdb']->options} WHERE option_name = 'ab_mcp_own_copy_path'" );
 	}
@@ -227,21 +90,6 @@ final class OwnCopyAddressesTest extends TestCase {
 			}
 		}
 		self::fail( "no $id" );
-	}
-
-	/** An administrator is logged in to the copy. */
-	private function logs_in(): void {
-		$this->goes( '/staging/wp-login.php' );
-		$said = $this->goes( '/staging/wp-login.php', array( 'method' => 'POST', 'body' => array( 'log' => AB_MCP_IT_Sites::credential( 'a', 'login' ), 'pwd' => AB_MCP_IT_Sites::credential( 'a', 'password' ), 'testcookie' => '1', 'redirect_to' => self::address() . '/staging/wp-admin/' ) ) );
-		self::assertSame( 200, $said['status'] );
-		self::assertStringContainsString( 'id="adminmenu"', $said['body'] );
-	}
-
-	/** A call of the REST API as the editor of the copy makes it. */
-	private function calls( string $root, string $route, array $data ): array {
-		$nonce = $this->goes( '/staging/wp-admin/admin-ajax.php?action=rest-nonce' )['body'];
-		$said  = $this->goes( $root . $route, array( 'method' => 'POST', 'headers' => array( 'X-WP-Nonce' => $nonce, 'Content-Type' => 'application/json' ), 'body' => (string) wp_json_encode( $data ) ) );
-		return array( 'data' => json_decode( $said['body'], true ) ) + $said;
 	}
 
 	/* ------------------------------------------- a server without .htaccess */
@@ -419,6 +267,50 @@ final class OwnCopyAddressesTest extends TestCase {
 		}
 	}
 
+	/** An AI whose servers follow no redirect signs in to the copy and calls a tool there, from nothing but the address of its endpoint. */
+	public function testAnAiThatFollowsNoRedirectSignsInToTheCopyAndCallsATool(): void {
+		self::assertSame( 'plain', $this->stands( 'nginx' ) );
+		$tokens   = static fn(): ?string => self::one( "SELECT option_value FROM {$GLOBALS['wpdb']->options} WHERE option_name = 'ab_mcp_tokens'" );
+		$before   = $tokens();
+		$copy     = self::address() . '/staging';
+		$endpoint = $copy . '/index.php?rest_route=/alphabridge/v1/mcp';
+		$asks     = function ( string $url, array $args = array(), int $status = 200 ): array {
+			self::assertStringStartsWith( self::address() . '/', $url );
+			$said = $this->goes_once( substr( $url, strlen( self::address() ) ), $args );
+			self::assertSame( $status, $said['status'], $url . ' ' . ( $said['headers']['location'] ?? '' ) . ' ' . substr( $said['body'], 0, 300 ) );
+			return array( 'data' => json_decode( $said['body'], true ) ) + $said;
+		};
+		$json     = static fn( array $body, array $headers = array() ): array => array( 'method' => 'POST', 'headers' => $headers + array( 'Content-Type' => 'application/json', 'Accept' => 'application/json, text/event-stream' ), 'body' => (string) wp_json_encode( $body ) );
+		$call     = array( 'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => array( 'name' => 'wp_site_info', 'arguments' => (object) array() ) );
+
+		$first = $asks( $endpoint, $json( $call ), 401 );
+		self::assertSame( 1, preg_match( '#resource_metadata="([^"]+)"#', $first['headers']['www-authenticate'] ?? '', $named ) );
+		$resource = $asks( $named[1] )['data'];
+		self::assertSame( array( $endpoint, array( $copy ) ), array( $resource['resource'], $resource['authorization_servers'] ) );
+		// RFC 8414: the path of the issuer behind the name, at the root of the host, so this site answers.
+		$server = $asks( self::address() . '/.well-known/oauth-authorization-server/staging' )['data'];
+		self::assertSame( $copy, $server['issuer'] );
+		$client = $asks( $server['registration_endpoint'], $json( array( 'client_name' => 'An AI', 'redirect_uris' => array( 'https://example.com/back' ), 'token_endpoint_auth_method' => 'none' ) ), 201 )['data'];
+
+		// The person, in a browser where the copy knows them.
+		$this->logs_in();
+		$secret  = str_repeat( 'a-long-word-of-the-ai-', 3 );
+		$asked   = array( 'response_type' => 'code', 'client_id' => $client['client_id'], 'redirect_uri' => 'https://example.com/back', 'state' => 'it', 'code_challenge' => rtrim( strtr( base64_encode( hash( 'sha256', $secret, true ) ), '+/', '-_' ), '=' ), 'code_challenge_method' => 'S256', 'resource' => $endpoint );
+		$cookies = array( 'Cookie' => implode( '; ', $this->cookies ) );
+		$page    = $asks( $server['authorization_endpoint'] . '&' . http_build_query( $asked ), array( 'headers' => $cookies ) )['body'];
+		self::assertSame( 1, preg_match( '#name="_wpnonce" value="([^"]+)"#', $page, $nonce ) );
+		self::assertSame( 1, preg_match( '#<form method="post" action="([^"]+)"#', $page, $form ) );
+		$back = $asks( html_entity_decode( $form[1] ), array( 'method' => 'POST', 'headers' => $cookies, 'body' => $asked + array( '_wpnonce' => $nonce[1], 'ab_allow' => '1' ) ), 302 )['headers']['location'];
+		self::assertStringStartsWith( 'https://example.com/back?', $back );
+		parse_str( (string) wp_parse_url( $back, PHP_URL_QUERY ), $gives );
+		self::assertSame( array( $copy, 'it' ), array( $gives['iss'], $gives['state'] ) );
+
+		$token = $asks( $server['token_endpoint'], array( 'method' => 'POST', 'body' => array( 'grant_type' => 'authorization_code', 'code' => $gives['code'], 'redirect_uri' => 'https://example.com/back', 'client_id' => $client['client_id'], 'code_verifier' => $secret, 'resource' => $endpoint ) ) )['data'];
+		$said  = $asks( $endpoint, $json( $call, array( 'Authorization' => 'Bearer ' . $token['access_token'] ) ) );
+		self::assertSame( array( false, $copy ), array( $said['data']['result']['isError'] ?? null, json_decode( $said['data']['result']['content'][0]['text'] ?? '', true )['home_url'] ?? null ), $said['body'] );
+		self::assertSame( $before, $tokens(), 'this site knows nothing of it' );
+	}
+
 	public function testOnlyWhatIsForTheCopyIsHandedOnAndOnlyWhileItStands(): void {
 		$this->stands( 'nginx' );
 		self::assertSame( '/staging', self::option_of_this_site() );
@@ -446,7 +338,7 @@ final class OwnCopyAddressesTest extends TestCase {
 	#[TestWith( array( 'blog', '/blog' ) )]
 	#[TestWith( array( 'mein blög', '/mein%20bl%C3%B6g' ) )]
 	public function testTheAddressOfTheCopyBeginsWithTheFolderOfWordPress( string $folder, string $path ): void {
-		$this->server( 'nginx' );
+		$this->web_server( 'nginx' );
 		$file         = ABSPATH . 'wp-config.php';
 		$text         = (string) file_get_contents( $file );
 		$at           = (int) filemtime( $file );
@@ -644,30 +536,16 @@ final class OwnCopyAddressesTest extends TestCase {
 
 	/** With WooCommerce, where the environment names its folder (AB_IT_WOOCOMMERCE). */
 	public function testACartAndACheckoutWorkInTheCopy(): void {
-		$shop = (string) getenv( 'AB_IT_WOOCOMMERCE' );
-		if ( '' === $shop || ! is_file( $shop . '/woocommerce.php' ) ) {
-			self::markTestSkipped( 'No WooCommerce here.' );
-		}
-		$this->stands( 'nginx', static function () use ( $shop ): void {
-			symlink( $shop, self::folder( '/wp-content/plugins/woocommerce' ) );
-		} );
-		$this->logs_in();
-		$plugins = $this->goes( '/staging/wp-admin/plugins.php' )['body'];
-		self::assertSame( 1, preg_match( '#href="(plugins\.php\?action=activate&amp;plugin=woocommerce[^"]+)"#', $plugins, $activate ) );
-		self::assertSame( 200, $this->goes( '/staging/wp-admin/' . html_entity_decode( $activate[1] ) )['status'] );
-		$this->goes( '/staging/wp-admin/admin.php?page=wc-settings' );
+		$made = $this->shop( 'nginx' );
 		$root = self::address() . '/staging/index.php?rest_route=/';
-		$made = $this->calls( $root, 'wc/v3/products', array( 'name' => 'A cup', 'type' => 'simple', 'regular_price' => '12.00', 'status' => 'publish', 'virtual' => true ) );
-		self::assertSame( 201, $made['status'], $made['body'] );
 		self::assertSame( 200, $this->calls( $root, 'wc/v3/payment_gateways/cod', array( 'enabled' => true ) )['status'] );
-		self::sql( "UPDATE abs1_options SET option_value = 'no' WHERE option_name = 'woocommerce_coming_soon'" );
 		$this->cookies = array();
 		self::ran();
 
-		$product = $this->goes( $made['data']['permalink'] );
+		$product = $this->goes( $made['permalink'] );
 		self::assertSame( 200, $product['status'] );
 		self::assertSame( 1, preg_match( '#<form class="cart" action="([^"]+)"#', $product['body'], $form ) );
-		$said = $this->goes( html_entity_decode( $form[1] ), array( 'method' => 'POST', 'body' => array( 'add-to-cart' => $made['data']['id'], 'quantity' => 2 ) ) );
+		$said = $this->goes( html_entity_decode( $form[1] ), array( 'method' => 'POST', 'body' => array( 'add-to-cart' => $made['id'], 'quantity' => 2 ) ) );
 		self::assertSame( 200, $said['status'] );
 		foreach ( array( 'cart', 'checkout' ) as $page ) {
 			$at   = (int) self::one( "SELECT option_value FROM abs1_options WHERE option_name = 'woocommerce_{$page}_page_id'" );

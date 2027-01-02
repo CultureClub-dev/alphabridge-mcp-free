@@ -14370,3 +14370,6 @@ msgstr "Ha bisogno del plugin “%s”, che resta sulla copia. Può andare onlin
 
 msgid "This is a code snippet of a snippet plugin: the site runs its content, so the content tools do not change it. The person can change it on the page of the snippet plugin in wp-admin."
 msgstr "Questo è uno snippet di codice di un plugin per snippet: il sito ne esegue il contenuto, quindi gli strumenti per i contenuti non lo modificano. La persona può modificarlo nella pagina del plugin per snippet in wp-admin."
+
+msgid "This is a staging copy. It sends nothing to other services; this works only on the live site."
+msgstr "Questa è una copia di staging. Non invia nulla ad altri servizi; questo funziona solo sul sito di produzione."

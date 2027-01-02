@@ -105,6 +105,58 @@ final class OwnCopyLeftTest extends TestCase {
 		}
 	}
 
+	/** What opens the store of its pictures stays away, whatever else the plugin has set goes; a row nobody can read does not go. */
+	public function testThePicturesOfAStoreGoWithoutTheAccessToIt(): void {
+		$goes   = static fn( string $name, string $raw ): ?array => self::row( 'wp_options', array( 'option_name' => $name, 'option_value' => $raw ) );
+		$stays  = array( 'provider' => 'aws', 'bucket' => 'it-bucket', 'region' => 'eu-central-1', 'serve-from-s3' => true, 'object-prefix' => 'wp-content/uploads/', 'signed-urls-key-id' => '', 'nested' => array( 'key-file' => 'x' ) );
+		$access = array_fill_keys( array( 'access-key-id', 'secret-access-key', 'aws-access-key-id', 'aws-secret-access-key', 'use-server-roles', 'key-file', 'key-file-path' ), 'placeholder' );
+		foreach ( array( 'tantan_wordpress_s3', 'Tantan_WordPress_S3' ) as $name ) {
+			self::assertSame( array( 'option_name' => $name, 'option_value' => serialize( $stays ) ), $goes( $name, serialize( array_slice( $access, 0, 3 ) + $stays + $access ) ) );
+			self::assertSame( serialize( $stays ), $goes( $name, serialize( $stays ) )['option_value'] );
+			foreach ( array( '', 'x', 'a:1:{s:13:"access-key-id";s:1:"x"' ) as $raw ) {
+				self::assertNull( $goes( $name, $raw ) );
+			}
+		}
+		self::assertNull( $goes( 'aws_settings', serialize( array( 'access_key_id' => 'placeholder' ) ) ) );
+		self::assertSame( serialize( $access ), $goes( 'another_plugin', serialize( $access ) )['option_value'] );
+	}
+
+	/** Of each service its own two fields; where the pictures are, goes. */
+	public function testThePicturesOfAStoreWithSeveralServicesGoWithoutTheAccessToAny(): void {
+		$goes = static fn( string $raw ): ?array => self::row( 'wp_options', array( 'option_name' => 'advmo_credentials', 'option_value' => $raw ) );
+		$all  = static fn( array $access ): array => array( 'aws' => $access + array( 'bucket' => 'it-bucket', 'region' => 'eu-central-1', 'domain' => 'https://media.example.org' ), 'minio' => $access + array( 'endpoint' => 'https://example.org' ), 'odd' => 'x' );
+		self::assertSame( serialize( $all( array() ) ), $goes( serialize( $all( array( 'key' => 'placeholder', 'secret' => 'placeholder' ) ) ) )['option_value'] );
+		self::assertNull( $goes( 'x' ) );
+	}
+
+	/** Where each part of an access has a row of its own, the row stays away. */
+	#[TestWith( array( 'sm_key_json', true ) )]
+	#[TestWith( array( 'as3cf_constant_AS3CF_SETTINGS', true ) )]
+	#[TestWith( array( 'as3cf_constant_WPOS3_SETTINGS', true ) )]
+	#[TestWith( array( 'sm_bucket', false ) )]
+	#[TestWith( array( 'advmo_settings', false ) )]
+	#[TestWith( array( 'mcloud-storage-s3-access-key', true ) )]
+	#[TestWith( array( 'mcloud-storage-s3-secret', true ) )]
+	#[TestWith( array( 'mcloud-storage-s3-use-credential-provider', true ) )]
+	#[TestWith( array( 'mcloud-storage-google-credentials', true ) )]
+	#[TestWith( array( 'mcloud-storage-application-default-credentials', true ) )]
+	#[TestWith( array( 'mcloud-storage-backblaze-account-id', true ) )]
+	#[TestWith( array( 'mcloud-storage-backblaze-key', true ) )]
+	#[TestWith( array( 'mcloud-storage-bunnycdn-apikey', true ) )]
+	#[TestWith( array( 'mcloud-storage-supabase-key', true ) )]
+	#[TestWith( array( 'ilab-media-s3-access-key', true ) )]
+	#[TestWith( array( 'ilab-media-s3-secret', true ) )]
+	#[TestWith( array( 'ilab-media-google-credentials', true ) )]
+	#[TestWith( array( 'ilab-media-backblaze-account-id', true ) )]
+	#[TestWith( array( 'ilab-media-backblaze-key', true ) )]
+	#[TestWith( array( 'ilab-media-s3-bucket', false ) )]
+	#[TestWith( array( 'mcloud-storage-s3-bucket', false ) )]
+	#[TestWith( array( 'mcloud-storage-provider', false ) )]
+	public function testARowThatIsPartOfAnAccessToAStoreStaysAway( string $name, bool $stays ): void {
+		self::assertSame( $stays, self::left()->stays( 'wp_options', $name ) );
+		self::assertSame( $stays, null === self::row( 'wp_options', array( 'option_name' => $name, 'option_value' => 'placeholder' ) ) );
+	}
+
 	/** A new setting needs an answer whether it goes along. */
 	public function testEverySettingWithADefaultHasAnAnswer(): void {
 		self::assertSame( array( 'site_mode' ), array_values( array_diff( array_keys( AB_MCP_Settings::defaults() ), Left::SETTINGS ) ) );
