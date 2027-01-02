@@ -2027,7 +2027,9 @@ final class AB_MCP_Transfer_View {
 	 * P2-B1), and the way. It advises «Undo» only where that of this very
 	 * click stands beside it: any other on the card is that of an earlier one.
 	 * Where the server ended a request in the middle of a change (broke), the
-	 * sentence names that change and asks the person to look at the live site;
+	 * sentence names that change and asks the person to look at the live site, and
+	 * says of a popup it left switched off that it is
+	 * (AB_MCP_Sync_Popups::switched_off());
 	 * where its files are only half there, that and how to take it back. Where it
 	 * ended two of them at one place outside a change (twice), it asks the same.
 	 *
@@ -2049,7 +2051,7 @@ final class AB_MCP_Transfer_View {
 			if ( '' !== $word ) {
 				$way = AB_MCP_Put_Live_Way::SITE;
 				/* translators: 1: changes put live, 2: changes of the question, 3: the change by kind and name, e.g. plugin “Akismet” or page “Team”. */
-				return sprintf( __( 'Stopped after %1$d of %2$d changes, in the middle of this one: %3$s. Open your live site and look at it. If it works, click Put this state live to go on. If it does not, click Undo.', 'alphabridge-mcp' ), (int) $click['taken'], $of, $word );
+				return sprintf( __( 'Stopped after %1$d of %2$d changes, in the middle of this one: %3$s. Open your live site and look at it. If it works, click Put this state live to go on. If it does not, click Undo.', 'alphabridge-mcp' ), (int) $click['taken'], $of, $word ) . implode( '', array_map( static fn( string $name ): string => ' ' . AB_MCP_Sync_Popups::off_text( $name ), AB_MCP_Sync_Popups::switched_off() ) );
 			}
 		}
 		if ( is_array( $broke ) || ( $undo && ! empty( $click['twice'] ) ) ) {
@@ -2078,7 +2080,9 @@ final class AB_MCP_Transfer_View {
 	 */
 	private static function put_stopped( array $click, $undo, $button = true ) {
 		$text = self::put_stop_text( $click, $undo, $way );
-		return '<p class="ab-direct__status">' . self::put_said( $text ) . '</p>' . ( $button ? self::reload_under( $text ) : '' ) . AB_MCP_Put_Live_Way::button( $way );
+		// Beside the sentence that a popup is switched off, the popup.
+		$off = AB_MCP_Put_Live_Way::SITE === $way ? array_keys( AB_MCP_Sync_Popups::switched_off() ) : array();
+		return '<p class="ab-direct__status">' . self::put_said( $text ) . '</p>' . ( $button ? self::reload_under( $text ) : '' ) . AB_MCP_Put_Live_Way::button( $way ) . implode( '', array_map( static fn( int $id ): string => AB_MCP_Put_Live_Way::button( AB_MCP_Put_Live_Way::popup( $id ) ), $off ) );
 	}
 
 	/**

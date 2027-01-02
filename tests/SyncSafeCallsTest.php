@@ -524,7 +524,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'->get_condition' => array( 1, 'answers_here(): which function of Popup Maker answers a condition of a popup, right before its write; a refusal keeps the popup, never a value the takeover compares or hashes.' ),
 			'AB_MCP_Transfer_View::widget_name' => array( 1, 'place_name(): what a person knows a widget by, for a sentence; no value the takeover compares.' ),
 			'PUM_Conditions::instance' => array( 1, 'answers_here(): likewise.' ),
-			'__' => array( 2, 'called_text() and unread_text(): why a popup stays on the copy, for the person and the refusal of its write, in the language of the site as it is made; no value the takeover compares or hashes.' ),
+			'__' => array( 3, 'called_text() and unread_text(): why a popup stays on the copy, for the person and the refusal of its write, and off_text(): that one is switched off, for the card, in the language of the site as it is made; no value the takeover compares or hashes.' ),
 			'get_post' => array( 1, 'place_name(): the title of a page or a menu item, for that sentence.' ),
 			'wp_setup_nav_menu_item' => array( 1, 'place_name(): the label of a menu item as WordPress shows it, for that sentence.' ),
 		),

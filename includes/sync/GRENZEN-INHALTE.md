@@ -1449,6 +1449,10 @@ Schreiber, der für die Typen angemeldet ist; dieses Plugin meldet keinen an.
   dieselbe Nummer und denselben Bereich. Ist die Seite nur auf der Kopie privat, gilt sie dort trotzdem als dieselbe Stelle.
 - Lädt die Kopie ein Popup über Menü oder Klasse auch auf anderen Seiten, tut Live nach dem Klick dasselbe.
 - Ruft eine Seite, die später live geht, ein Popup auf, das von selbst aufgeht, geht es auch dort auf, wie auf der Kopie.
+- **Solange sein Schreiber daran ist,** ist ein Popup auf Live ausgeschaltet, mit einem Vermerk daneben (`OFF`, `mark()`).
+  Hat eine Anfrage mitten darin geendet, sagt die Karte es mit dem Namen (`switched_off()`), bis der nächste Klick oder
+  «Undo» es wieder einschaltet. Das Inventar liest es so lange als ausgeschaltet; was Besucher vorher sahen, gilt für
+  Fremdes weiterhin als eingeschaltet.
 - **Nicht als Stelle erkannt:** ein Aufruf in Elementor und in Feldern von ACF, in einer Datei des Themes, über den Namen des
   Popups (`popmake-sommeraktion`) und über eine eigene CSS-Auswahl. Ein Link auf `#popmake-<Nummer>` zählt als Stelle,
   obwohl er das Popup nicht selbst lädt.

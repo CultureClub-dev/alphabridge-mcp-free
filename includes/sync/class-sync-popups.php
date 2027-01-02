@@ -35,6 +35,10 @@
  * (its data is of a version the plugin still has to change), cta (it has a Call
  * to Action, an entry of its own no click takes).
  *
+ * WHILE ITS WRITER WRITES ONE, or puts it back, it is switched off, with a note
+ * beside it (OFF, mark()): only whole it comes on again. A request that ends in
+ * between leaves it off, so no visitor sees half of it.
+ *
  * @package AlphaBridge_MCP
  */
 
@@ -84,6 +88,15 @@ final class AB_MCP_Sync_Popups {
 
 	/** What the plugin notes beside either for this site alone. */
 	const OWN = array( 'data_version', 'popup_theme_data_version', '_pum_built_in', '_pum_user_modified', '_pum_default_theme' );
+
+	/**
+	 * The note of a writer at a popup it switched off for the time it writes it: in
+	 * no comparison and no package (AB_MCP_Sync_Exclusions::POST_META_PREFIXES). An
+	 * array: enabled, the values of that field it gets once it is whole; whole, the
+	 * states it is whole in, by their hashes; seen, whether visitors saw it before;
+	 * back, whether a way back is under way.
+	 */
+	const OFF = '_ab_mcp_popup_off';
 
 	/** The categories and tags of popups, which sort the list in wp-admin and nothing else. */
 	const TAXONOMIES = array( 'popup_category', 'popup_tag' );
@@ -228,6 +241,53 @@ final class AB_MCP_Sync_Popups {
 			'tax'  => array_values( array_filter( $tax, static fn( $one ): bool => ! in_array( $one['taxonomy'], self::TAXONOMIES, true ) ) ),
 			'old'  => $is > 0 ? $is < self::VERSION : $old,
 		);
+	}
+
+	/**
+	 * The note of its writer at a popup that is off for it (OFF); none where
+	 * somebody switched it on since.
+	 *
+	 * @param array[]|null $meta Its meta rows, as stored.
+	 * @return array{enabled:string[],whole:string[],seen:bool,back:bool}|null
+	 */
+	public static function mark( $meta ) {
+		$of   = static fn( string $key ): array => array_values( array_map( 'strval', array_column( array_filter( (array) $meta, static fn( $one ): bool => $key === $one['key'] ), 'value' ) ) );
+		$read = AB_MCP_Sync_Canon::unserialized( $of( self::OFF )[0] ?? '' );
+		$is   = $read['ok'] && is_array( $read['value'] ) ? $read['value'] : array();
+		return array( '0' ) === array_values( array_unique( $of( 'enabled' ) ) ) && is_array( $is['enabled'] ?? null ) && is_array( $is['whole'] ?? null ) ? $is + array(
+			'seen' => false,
+			'back' => false,
+		) : null;
+	}
+
+	/**
+	 * The popups of this site that are off only until their writer is through with
+	 * them, which a request that ended left so.
+	 *
+	 * @return array<int,string> By its number its name.
+	 */
+	public static function switched_off() {
+		$out = array();
+		foreach ( (array) AB_MCP_Sync_Rows::meta_by_key( self::OFF, 0, 20 ) as $one ) {
+			$id   = (int) ( $one['post_id'] ?? 0 );
+			$mark = self::mark( AB_MCP_Sync_Rows::meta( 'post', $id ) );
+			$row  = null === $mark || 0 === (int) ( $mark['enabled'][0] ?? 1 ) ? null : AB_MCP_Sync_Rows::post( $id );
+			if ( is_array( $row ) ) {
+				$out[ $id ] = '' === trim( (string) $row['post_title'] ) ? '#' . $id : (string) $row['post_title'];
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * What the card says of one.
+	 *
+	 * @param string $name Its name.
+	 * @return string
+	 */
+	public static function off_text( $name ) {
+		/* translators: %s: the name of a popup. It follows the sentence that the click stopped in the middle of a change, and asks to click Put this state live or Undo. */
+		return sprintf( __( 'Until then, the popup “%s” is switched off on the live site.', 'alphabridge-mcp' ), $name );
 	}
 
 	/**
@@ -494,7 +554,9 @@ final class AB_MCP_Sync_Popups {
 			$all      = self::entries( $settings ?? array() );
 			$triggers = array_filter( $all, static fn( array $one ): bool => 'triggers' === $one[0] && 'click_open' !== ( $one[1]['type'] ?? null ) );
 			$limits   = array_filter( $all, static fn( array $one ): bool => 'conditions' === $one[0] );
-			$on       = 0 !== (int) ( $own['enabled'] ?? 1 ) && in_array( $row['post_status'], self::SHOWN, true );
+			$mark     = self::mark( $meta );
+			// Off only until its writer is through with it, where visitors saw it before.
+			$on       = ( 0 !== (int) ( $own['enabled'] ?? 1 ) || ( ! empty( $mark['seen'] ) && 0 !== (int) ( $mark['enabled'][0] ?? 1 ) ) ) && in_array( $row['post_status'], self::SHOWN, true );
 			$out      = array_merge(
 				$out,
 				1 === preg_match( '~<!--\s+wp:popup-maker/cta-button[\s/]|\[pum_cta[\s\]]~', (string) ( $row['post_content'] ?? '' ) ) ? array( 'cta' ) : array(),

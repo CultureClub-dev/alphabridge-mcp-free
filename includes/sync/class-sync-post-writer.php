@@ -916,7 +916,7 @@ class AB_MCP_Sync_Post_Writer {
 	 * @param callable $call    The call that saves it.
 	 * @return mixed What the call answers.
 	 */
-	private static function at_times( $live_id, array $times, callable $call ) {
+	protected static function at_times( $live_id, array $times, callable $call ) {
 		$hold = static fn( $data, $sent = null ) => is_array( $data ) && (int) ( $sent['ID'] ?? 0 ) === (int) $live_id ? $times + $data : $data;
 		add_filter( 'wp_insert_post_data', $hold, PHP_INT_MAX, 2 );
 		try {

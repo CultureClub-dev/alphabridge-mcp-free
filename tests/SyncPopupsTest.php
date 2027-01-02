@@ -167,6 +167,20 @@ final class SyncPopupsTest extends TestCase {
 		self::assertNull( AB_MCP_Sync_Popups::named( 'page', 'popup_settings', $raw ) );
 	}
 
+	/** Prüft, the note of its writer at a popup holds only while the popup is off as the writer left it, and one that visitors saw before counts as on. */
+	public function testTheNoteOfTheWriterHoldsOnlyWhileThePopupIsOff(): void {
+		$note = serialize( array( 'enabled' => array( '1' ), 'whole' => array( 'x' ), 'seen' => true ) );
+		$rows = static function ( array $of ): array {
+			return array_map( static fn( array $one ): array => array( 'meta_id' => 1, 'key' => $one[0], 'value' => $one[1] ), $of );
+		};
+		$is   = static fn( array ...$of ): bool => null !== AB_MCP_Sync_Popups::mark( $rows( $of ) );
+		$off  = AB_MCP_Sync_Popups::OFF;
+		self::assertSame( array( 'enabled' => array( '1' ), 'whole' => array( 'x' ), 'seen' => true, 'back' => false ), AB_MCP_Sync_Popups::mark( $rows( array( array( 'enabled', '0' ), array( $off, $note ) ) ) ) );
+		self::assertSame( array( false, false, false, false, false ), array( $is( array( 'enabled', '1' ), array( $off, $note ) ), $is( array( $off, $note ) ), $is( array( 'enabled', '0' ) ), $is( array( 'enabled', '0' ), array( $off, 'x' ) ), $is( array( 'enabled', '0' ), array( $off, serialize( array( 'enabled' => array( '1' ) ) ) ) ) ) );
+		$said = static fn( string $note ): array => self::said( array(), array(), array( 'enabled' => '0', $off => $note, 'popup_settings' => serialize( array() ) ) );
+		self::assertSame( array( array( 'on' ), array(), array() ), array( $said( $note ), $said( str_replace( 's:1:"1"', 's:1:"0"', $note ) ), $said( str_replace( 'b:1', 'b:0', $note ) ) ) );
+	}
+
 	/** Prüft, held(): what keeps a popup on the copy and what does not. */
 	#[TestWith( array( null, array( 'on' ), array( 'on' ), array() ) )]
 	#[TestWith( array( 'popup_unread', array( 'on', 'other|a' ), array( 'on' ), array() ) )]

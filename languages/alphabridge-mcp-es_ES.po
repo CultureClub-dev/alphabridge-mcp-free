@@ -14377,3 +14377,7 @@ msgstr "Esta es una copia de staging. No envía nada a otros servicios; esto sol
 #, php-format
 msgid "“%1$s” stays on the copy, because this popup opens by itself and “%2$s” loads it on other pages of the live site as well. It would open there too. Take the popup out of “%2$s” on the live site, then click Put this state live again."
 msgstr "«%1$s» se queda en la copia, porque este popup se abre por sí solo y «%2$s» lo carga también en otras páginas del sitio de producción. Allí también se abriría. Quita el popup de «%2$s» en el sitio de producción y haz clic de nuevo en Publicar este estado."
+
+#, php-format
+msgid "Until then, the popup “%s” is switched off on the live site."
+msgstr "Hasta entonces, el popup «%s» está desactivado en el sitio de producción."
