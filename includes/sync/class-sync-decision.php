@@ -93,6 +93,7 @@ require_once __DIR__ . '/class-sync-proposal.php';
 require_once __DIR__ . '/class-sync-file-kind.php';
 require_once __DIR__ . '/class-sync-forms.php';
 require_once __DIR__ . '/class-sync-languages.php';
+require_once __DIR__ . '/class-sync-popups.php';
 require_once __DIR__ . '/class-sync-single.php';
 require_once __DIR__ . '/class-sync-out.php';
 require_once __DIR__ . '/class-sync-widget-times.php';
@@ -327,9 +328,11 @@ final class AB_MCP_Sync_Decision {
 	 * @param array<string,string> $on The plugins of forms the click turns on before what shows them (AB_MCP_Sync_Forms::coming()).
 	 * @param callable|null $language function( array $line, string $kind, string $subtype, ?array $live ): ?string, why an
 	 *                           object stays for its language, live null for a new one (AB_MCP_Sync_Languages::why(), apart()); null: not asked.
+	 * @param callable|null $popups function( string[] $there, string[] $here, int $live_id, array $map ): ?array, why a popup or its
+	 *                           theme stays (AB_MCP_Sync_Popups::judged()); null: not asked.
 	 * @return array entries (numbered), counts, blocked, pairs.
 	 */
-	public static function report( array $staging, array $live, array $pairs, callable $complete, array $b9 = array(), $guarded = array(), $apart = null, $here = null, $given = null, array $out = array(), $running = null, $forms = null, array $on = array(), $language = null ) {
+	public static function report( array $staging, array $live, array $pairs, callable $complete, array $b9 = array(), $guarded = array(), $apart = null, $here = null, $given = null, array $out = array(), $running = null, $forms = null, array $on = array(), $language = null, $popups = null ) {
 		$ctx   = self::context( $complete, $b9, $pairs );
 		$by    = array(
 			's' => self::index( $staging ),
@@ -416,6 +419,7 @@ final class AB_MCP_Sync_Decision {
 		self::builder_locks( $items, $apart );
 		self::language_locks( $items, $language );
 		self::form_locks( $items, $forms, $on );
+		self::popup_locks( $items, $popups );
 		self::own_categories( $items );
 		self::graph( $items, $pairs );
 		// The verdict of each item as a piece of its own (the run of one
@@ -1039,6 +1043,10 @@ final class AB_MCP_Sync_Decision {
 					$items[ $i ]['locks'][] = AB_MCP_Sync_Types::lock();
 				}
 			}
+			if ( 'post' === $item['kind'] && 'create' === $item['action'] && isset( AB_MCP_Sync_Popups::TYPES[ (string) $item['subtype'] ] ) ) {
+				// A new popup, or a new theme of popups, stays on the copy.
+				$items[ $i ]['locks'][] = AB_MCP_Sync_Types::lock();
+			}
 			if ( 'plugin_settings' === $item['kind'] && 'create' === $item['action'] && ! AB_MCP_Sync_Plugin_Settings::stays( $item['s']['ref'] ?? '' ) ) {
 				$items[ $i ]['locks'][] = self::lock( 'plugin_settings:create' );
 			}
@@ -1346,6 +1354,35 @@ final class AB_MCP_Sync_Decision {
 				$items[ $i ]['locks'][] = self::lock( AB_MCP_Sync_Forms::LOCK );
 				$items[ $i ]['form']    = $read['why'];
 				$items[ $i ]            = array_intersect_key( $read, array( 'popup' => true ) ) + $items[ $i ];
+			}
+		}
+	}
+
+	/**
+	 * The lock of a popup or its theme the copy changed that stays
+	 * (AB_MCP_Sync_Popups::held()), before a person is asked; never beside one it
+	 * has already. Why stands in its entry as that of a form does (form), with
+	 * the place of this site that loads it (popup).
+	 *
+	 * @param array[]       $items  Items (changed in place).
+	 * @param callable|null $popups See report().
+	 */
+	private static function popup_locks( array &$items, $popups ) {
+		$is  = static fn( array $item ): bool => 'post' === $item['kind'] && isset( AB_MCP_Sync_Popups::TYPES[ (string) $item['subtype'] ] ) && in_array( $item['action'], array( 'take_over', 'choose' ), true ) && array() === self::locks_of( $item );
+		$map = array();
+		if ( null === $popups || array() === array_filter( $items, $is ) ) {
+			return;
+		}
+		foreach ( $items as $item ) {
+			if ( in_array( $item['kind'], array( 'post', 'menu_item' ), true ) && 'active' === ( $item['pair']['state'] ?? null ) && isset( $item['s']['ref'] ) ) {
+				$map[ (int) $item['s']['ref'] ] = (int) $item['pair']['live_ref'];
+			}
+		}
+		foreach ( array_filter( $items, $is ) as $i => $item ) {
+			$read = $popups( (array) ( $item['s']['popup'] ?? array() ), (array) ( $item['l']['popup'] ?? array() ), (int) ( $item['l']['ref'] ?? 0 ), $map );
+			if ( null !== $read ) {
+				$items[ $i ]['locks'][] = self::lock( AB_MCP_Sync_Popups::lock_of( $read['form'] ) );
+				$items[ $i ]            = $read + $items[ $i ];
 			}
 		}
 	}

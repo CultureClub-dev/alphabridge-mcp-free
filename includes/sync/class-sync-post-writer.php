@@ -743,7 +743,7 @@ class AB_MCP_Sync_Post_Writer {
 			if ( self::left_out( $single, 'meta:' . $key, 'term', $value, $meta, $key ) ) {
 				continue;
 			}
-			$number = self::number_of( $key, $value, $line, $item, $ctx, $numbers, $fields[ $key ][1] ?? '' );
+			$number = AB_MCP_Sync_Popups::reads( $type, $key ) ? null : self::number_of( $key, $value, $line, $item, $ctx, $numbers, $fields[ $key ][1] ?? '' );
 			if ( is_wp_error( $number ) ) {
 				return $number;
 			}
@@ -756,7 +756,7 @@ class AB_MCP_Sync_Post_Writer {
 				$written         = $text['content'];
 				$plan['missing'] = $text['missing'];
 			} else {
-				$written = self::tree_value( $key, $value, $item, $ctx, $plan, $changed, $numbers ) ?? self::meta_value( $value, $plan, $changed );
+				$written = self::tree_value( $key, $value, $item, $ctx, $plan, $changed, $numbers, $type ) ?? self::meta_value( $value, $plan, $changed );
 			}
 			if ( is_wp_error( $written ) ) {
 				return $written;
@@ -919,7 +919,7 @@ class AB_MCP_Sync_Post_Writer {
 	 * @param callable $call    The call that saves it.
 	 * @return mixed What the call answers.
 	 */
-	private static function at_times( $live_id, array $times, callable $call ) {
+	protected static function at_times( $live_id, array $times, callable $call ) {
 		$hold = static fn( $data, $sent = null ) => is_array( $data ) && (int) ( $sent['ID'] ?? 0 ) === (int) $live_id ? $times + $data : $data;
 		add_filter( 'wp_insert_post_data', $hold, PHP_INT_MAX, 2 );
 		try {
@@ -2957,6 +2957,10 @@ class AB_MCP_Sync_Post_Writer {
 			/* translators: %d: post ID. */
 			return new WP_Error( 'ab_mcp_sync_rows_unread', sprintf( __( 'A row of the post %d could not be read, so nothing is written for it. Try again; if it keeps failing, the database error log names the cause.', 'alphabridge-mcp' ), (int) $live_id ) );
 		}
+		if ( isset( AB_MCP_Sync_Popups::TYPES[ (string) $row['post_type'] ] ) ) {
+			// Also while its plugin is off: nobody writes, notes or takes back what is this site's own.
+			list( 'meta' => $meta, 'tax' => $terms ) = AB_MCP_Sync_Popups::rows( $row['post_type'], $meta, $terms );
+		}
 		$columns = array();
 		foreach ( self::WRITTEN_COLUMNS as $column ) {
 			$columns[ $column ] = (string) $row[ $column ];
@@ -4070,7 +4074,8 @@ class AB_MCP_Sync_Post_Writer {
 	}
 
 	/**
-	 * The value of the tree or the settings of a page of Elementor, with the
+	 * The value of the tree or the settings of a page of Elementor, or of the
+	 * settings of a popup (AB_MCP_Sync_Popups), with the
 	 * numbers and addresses of this site; null for any other field. A number
 	 * whose counterpart here is of another type or gone only refuses where the
 	 * step would write the field, as number_of() has it.
@@ -4082,10 +4087,12 @@ class AB_MCP_Sync_Post_Writer {
 	 * @param array  $plan    AB_MCP_Sync_Refs::plan(), collecting missing.
 	 * @param bool   $changed Set when anything changed.
 	 * @param array  $numbers number_of().
+	 * @param string $type    The type of the post; only of a popup it says more than the key.
 	 * @return string|array|WP_Error|null
 	 */
-	private static function tree_value( $key, $value, array $item, array $ctx, array &$plan, &$changed, array &$numbers ) {
-		$targets = AB_MCP_Sync_Elementor::named( $key, $value );
+	private static function tree_value( $key, $value, array $item, array $ctx, array &$plan, &$changed, array &$numbers, $type = '' ) {
+		$popup   = AB_MCP_Sync_Popups::named( $type, $key, $value );
+		$targets = $popup ?? AB_MCP_Sync_Elementor::named( $key, $value );
 		if ( null === $targets ) {
 			return null;
 		}
@@ -4101,7 +4108,7 @@ class AB_MCP_Sync_Post_Writer {
 			$numbers[ $key ]['refusal'] = self::locked( 'post:field_unmapped', self::missing_text( $wrong ), self::field_facts( $key, $wrong ) );
 		}
 		if ( AB_MCP_Sync_Elementor::DATA !== $key ) {
-			return self::meta_value( $value, $plan, $changed, 'post:meta_rule', AB_MCP_Sync_Refs::tree_rewriter( $targets ) );
+			return self::meta_value( $value, $plan, $changed, 'post:meta_rule', null === $popup ? AB_MCP_Sync_Refs::tree_rewriter( $targets ) : AB_MCP_Sync_Popups::rewriter( $value ) );
 		}
 		return AB_MCP_Sync_Elementor::written( $value, $plan, $changed ) ?? self::line_lock( array( 'locks' => array( (array) AB_MCP_Sync_Kinds::lock( 'post', 'builder' ) + array( 'at' => 'builder:elementor:json' ) ) ) );
 	}

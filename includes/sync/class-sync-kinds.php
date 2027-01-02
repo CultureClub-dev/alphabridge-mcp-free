@@ -76,6 +76,9 @@ final class AB_MCP_Sync_Kinds {
 		// A form of Contact Form 7 or WPForms Lite (AB_MCP_Sync_Forms::TYPES): as the fonts below, only a writer registered for its type writes it.
 		'post_type:wpcf7_contact_form'  => array( 'kind' => 'post', 'art' => 'A1' ),
 		'post_type:wpforms'             => array( 'kind' => 'post', 'art' => 'A1' ),
+		// A popup of Popup Maker and its theme (AB_MCP_Sync_Popups), only where such a writer is.
+		'post_type:popup'               => array( 'kind' => 'post', 'art' => 'A1' ),
+		'post_type:popup_theme'         => array( 'kind' => 'post', 'art' => 'A1' ),
 		// The fonts of the font library (Z8b branch 8, E14): posts of the kind
 		// post without a stage, so only a writer registered for their types
 		// writes them (in Pro, after its files came in a run of the code);
@@ -803,7 +806,7 @@ final class AB_MCP_Sync_Kinds {
 			return array( 'key' => 'post_type:' . $post_type ) + self::answer( 'post_type:page', 'post_type:*' );
 		}
 		// A form that is no object of its own here is of a type nobody knows (AB_MCP_Sync_Exclusions::owns_forms()).
-		$unknown = isset( AB_MCP_Sync_Exclusions::FORM_META_KEYS[ $post_type ] ) && ! AB_MCP_Sync_Exclusions::owns_forms( $post_type );
+		$unknown = ( isset( AB_MCP_Sync_Exclusions::FORM_META_KEYS[ $post_type ] ) && ! AB_MCP_Sync_Exclusions::owns_forms( $post_type ) ) || ( isset( AB_MCP_Sync_Popups::TYPES[ $post_type ] ) && ! AB_MCP_Sync_Popups::on() );
 		return self::answer( 'post_type:' . ( $unknown ? '*' : $post_type ), 'post_type:*' );
 	}
 
@@ -1028,3 +1031,4 @@ final class AB_MCP_Sync_Kinds {
 
 // Which content types of other plugins go like a page (post_type()).
 require_once __DIR__ . '/class-sync-types.php';
+require_once __DIR__ . '/class-sync-popups.php';

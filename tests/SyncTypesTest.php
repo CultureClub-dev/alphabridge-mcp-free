@@ -27,6 +27,7 @@ use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 
 require_once __DIR__ . '/answer-way-stubs.php';
+require_once __DIR__ . '/shortcode-stubs.php';
 require_once dirname( __DIR__ ) . '/includes/sync/class-sync-kinds.php';
 
 final class SyncTypesTest extends TestCase {
@@ -37,7 +38,7 @@ final class SyncTypesTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
-		unset( $GLOBALS['ab_test_viewable'], $GLOBALS['ab_test_way']['taxonomies'] );
+		unset( $GLOBALS['ab_test_viewable'], $GLOBALS['ab_test_way']['taxonomies'], $GLOBALS['ab_test_active'] );
 		AB_MCP_Sync_Types::$answers     = false;
 		AB_MCP_Sync_Exclusions::$forms = true;
 		self::seen( array() );
@@ -214,6 +215,56 @@ final class SyncTypesTest extends TestCase {
 			}
 		} finally {
 			$all->setValue( null, $kept );
+		}
+	}
+
+	/** Objects of a journal nothing here writes: kind, type or taxonomy, the plugin its identity names, what is different from Pro running and the plugin being off, and whether it waits for its plugin alone. */
+	public static function waiting(): array {
+		return array(
+			'a popup'                                   => array( 'post', 'popup', null, array(), true ),
+			'a theme of popups'                         => array( 'post', 'popup_theme', null, array(), true ),
+			'a form'                                    => array( 'post', 'wpcf7_contact_form', null, array(), true ),
+			'an entry of a plugin of the list'          => array( 'post', 'portfolio', 'portfolio-post-type', array(), true ),
+			'a category of it'                          => array( 'term', 'portfolio_category', 'portfolio-post-type', array(), true ),
+			'an entry of a type the person made'        => array( 'post', 'referenz', 'custom-post-type-ui', array(), true ),
+			'a popup without Pro or its licence'        => array( 'post', 'popup', null, array( 'pro' => false ), false ),
+			'an entry without it'                       => array( 'post', 'portfolio', 'portfolio-post-type', array( 'pro' => false ), false ),
+			'a category without it'                     => array( 'term', 'portfolio_category', 'portfolio-post-type', array( 'pro' => false ), false ),
+			'a popup whose plugin runs'                 => array( 'post', 'popup', null, array( 'on' => 'popup-maker/popup-maker.php' ), false ),
+			'an entry whose plugin runs'                => array( 'post', 'portfolio', 'portfolio-post-type', array( 'on' => 'portfolio-post-type/portfolio-post-type.php' ), false ),
+			'one made in the other edition, which runs' => array( 'post', 'mitglied', 'advanced-custom-fields', array( 'on' => 'advanced-custom-fields-pro/acf.php' ), false ),
+			'an entry of a plugin like its name'        => array( 'post', 'portfolio', 'portfolio-post-type', array( 'on' => 'portfolio-post-type-2/portfolio.php' ), true ),
+			'a popup for who may not write any HTML'    => array( 'post', 'popup', null, array( 'html' => false ), false ),
+			'an entry whose plugin is not known'        => array( 'post', 'portfolio', null, array(), false ),
+			'a type the person made no more'            => array( 'post', 'altes', 'custom-post-type-ui', array(), false ),
+			'a type of Pro'                             => array( 'post', 'wp_navigation', null, array(), false ),
+			'another kind'                              => array( 'option', 'blogdescription', null, array(), false ),
+		);
+	}
+
+	/**
+	 * Prüft: a change nothing here writes waits for its plugin alone only where
+	 * Pro runs with its licence, as it registers its writers then, and the plugin
+	 * of the type is known and off.
+	 * Sonst: the person reads that she needs the licence while only the plugin is
+	 * off, or switches a plugin on and the change still does not go back.
+	 */
+	#[DataProvider( 'waiting' )]
+	public function testAChangeWaitsForItsPluginOnlyWhereThatAloneIsMissing( string $kind, string $type, ?string $plugin, array $but, bool $waits ): void {
+		require_once dirname( __DIR__ ) . '/includes/sync/class-sync-engine.php';
+		\defined( 'WP_PLUGIN_DIR' ) || \define( 'WP_PLUGIN_DIR', sys_get_temp_dir() . '/ab-mcp-uninstall-test-' . getmypid() );
+		$all  = new ReflectionProperty( AB_MCP_Sync_Writers::class, 'writers' );
+		$kept = $all->getValue();
+		$may  = $GLOBALS['ab_test_can'] ?? null;
+		( new ReflectionProperty( AB_MCP_Sync_Types::class, 'made' ) )->setValue( null, array( 'type' => array( 'custom-post-type-ui' => array( 'referenz' => true ), 'advanced-custom-fields' => array( 'mitglied' => true ) ), 'taxonomy' => array() ) );
+		$GLOBALS['ab_test_active'] = isset( $but['on'] ) ? array( WP_PLUGIN_DIR . '/' . $but['on'] ) : array();
+		$GLOBALS['ab_test_can']    = static fn( string $cap ): bool => 'unfiltered_html' !== $cap || ( $but['html'] ?? true );
+		try {
+			( $but['pro'] ?? true ) && $all->setValue( null, array( 'post' => array( 'wp_block' => AB_MCP_Sync_Post_Writer::class ) + $kept['post'], 'term' => array( AB_MCP_Sync_Writers::WHOLE => AB_MCP_Sync_Post_Writer::class ) ) + $kept );
+			self::assertSame( $waits, AB_MCP_Sync_Types::waits( array( 'kind' => $kind, 'identity' => array( 'term' === $kind ? 'taxonomy' : ( 'post' === $kind ? 'post_type' : 'name' ) => $type ) + ( null === $plugin ? array() : array( 'theme' => $plugin ) ) ) ) );
+		} finally {
+			$all->setValue( null, $kept );
+			$GLOBALS['ab_test_can'] = $may;
 		}
 	}
 

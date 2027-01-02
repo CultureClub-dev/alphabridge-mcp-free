@@ -667,6 +667,7 @@ final class AB_MCP_Sync_Revert {
 		$shown   = array();
 		$live    = array();
 		$left    = array();
+		$waits   = true;
 		$asked   = false;
 		$shown_out = array();
 		foreach ( $steps as $step ) {
@@ -715,6 +716,7 @@ final class AB_MCP_Sync_Revert {
 			}
 			if ( $out ) {
 				$left[]      = array( 'seq' => (int) $step['seq'] ) + $out;
+				$waits       = $waits && AB_MCP_Sync_Types::waits( $one['object'] );
 				$shown_out[] = self::shown_left_out( $one );
 				continue;
 			}
@@ -734,8 +736,12 @@ final class AB_MCP_Sync_Revert {
 		$shown = array_merge( array_reverse( $shown ), array_reverse( $shown_out ) );
 		$left  = array_reverse( $left );
 		if ( array() === $items && array() !== $left ) {
-			/* translators: 1: run number, 2: the kinds of the steps left out, each with its subtype in brackets where it has one and with the number of its steps, separated by commas (for example: post (wp_block) 2, option (blogdescription) 1). */
-			return new WP_Error( 'ab_mcp_sync_revert_no_writer', sprintf( __( 'Run %1$d has written steps to take back, and this installation of AlphaBridge writes none of their kinds (%2$s): no way back is planned, and no step counts as taken back. Renew the licence or activate AlphaBridge Pro, then plan the way back again.', 'alphabridge-mcp' ), (int) $run['run_id'], self::kinds_left_out( $left ) ) );
+			$says = $waits
+				/* translators: 1: run number, 2: the kinds of the steps left out, each with its subtype in brackets where it has one and with the number of its steps, separated by commas (for example: post (popup) 2, term (portfolio_category) 1). */
+				? __( 'Run %1$d has written steps to take back, and their plugin is not active on this site (%2$s): no way back is planned, and no step counts as taken back. Activate the plugin, then plan the way back again.', 'alphabridge-mcp' )
+				/* translators: 1: run number, 2: the kinds of the steps left out, each with its subtype in brackets where it has one and with the number of its steps, separated by commas (for example: post (wp_block) 2, option (blogdescription) 1). */
+				: __( 'Run %1$d has written steps to take back, and this installation of AlphaBridge writes none of their kinds (%2$s): no way back is planned, and no step counts as taken back. Renew the licence or activate AlphaBridge Pro, then plan the way back again.', 'alphabridge-mcp' );
+			return new WP_Error( 'ab_mcp_sync_revert_no_writer', sprintf( $says, (int) $run['run_id'], self::kinds_left_out( $left ) ), array( 'left' => $shown ) );
 		}
 		if ( array() === $items ) {
 			/* translators: %d: run number. */
@@ -1007,7 +1013,9 @@ final class AB_MCP_Sync_Revert {
 	 * writer of this installation writes (AB_MCP_Sync_Engine::unwritten(),
 	 * said as kinds_left_out()); code, a run of the code without its
 	 * entrance (loaded()); back, all where each of them goes back, some
-	 * where some do, none where none does, nothing where none is left.
+	 * where some do, none where none does, nothing where none is left;
+	 * waits, whether each of those no writer writes waits for its plugin
+	 * alone (AB_MCP_Sync_Types::waits()).
 	 * Null for a run of the type revert, or where its record or a step
 	 * does not read back: the texts keep their words, the plan names why.
 	 * The store is not asked (a status writes nothing; R3 round 2): where
@@ -1015,7 +1023,7 @@ final class AB_MCP_Sync_Revert {
 	 *
 	 * @param array                 $run   The run.
 	 * @param array[]|WP_Error|null $steps Its steps; null to read them.
-	 * @return array{kinds:string,code:bool,back:string}|null
+	 * @return array{kinds:string,code:bool,back:string,waits:bool}|null
 	 */
 	public static function reach( array $run, $steps = null ) {
 		if ( 'revert' === $run['type'] ) {
@@ -1029,6 +1037,7 @@ final class AB_MCP_Sync_Revert {
 		}
 		$of_code = array_key_exists( 'code', $took['record']['plan'] );
 		$left    = array();
+		$waits   = true;
 		$goes    = 0;
 		foreach ( $steps as $step ) {
 			if ( 'write' !== $step['op'] || isset( $taken[ (int) $step['seq'] ] ) || in_array( $step['state'], array( 'planned', 'skipped' ), true ) ) {
@@ -1043,6 +1052,7 @@ final class AB_MCP_Sync_Revert {
 				++$goes;
 			} else {
 				$left[] = $none;
+				$waits  = $waits && AB_MCP_Sync_Types::waits( $journal['object'] );
 			}
 		}
 		$code = $of_code && ! self::loaded();
@@ -1051,6 +1061,7 @@ final class AB_MCP_Sync_Revert {
 			'kinds' => AB_MCP_Sync_Engine::kinds_left_out( $left ),
 			'code'  => $code,
 			'back'  => $back,
+			'waits' => array() !== $left && $waits,
 		);
 	}
 
@@ -1088,6 +1099,10 @@ final class AB_MCP_Sync_Revert {
 				? sprintf( __( 'This installation of AlphaBridge has no way back for code (its entrance is not loaded), so the pairs of run %d are not taken back here: put the old version back by hand in wp-admin with the version of before.', 'alphabridge-mcp' ), $id )
 				/* translators: %d: run number. */
 				: sprintf( __( 'This installation of AlphaBridge has no way back for code (its entrance is not loaded), so wp_site_revert takes none of the steps of run %d back: put the old version back by hand in wp-admin with the version of before.', 'alphabridge-mcp' ), $id );
+		}
+		if ( ! empty( $reach['waits'] ) ) {
+			/* translators: 1: run number, 2: the kinds of the steps left out, each with its subtype in brackets where it has one and with the number of its steps, separated by commas (for example: post (popup) 2, term (portfolio_category) 1). */
+			return sprintf( __( 'The steps of run %1$d of the kinds %2$s can be taken back once their plugin is active on this site again. Activate the plugin, then take them back.', 'alphabridge-mcp' ), $id, $reach['kinds'] ) . ( 'some' === $reach['back'] ? ' ' . __( 'Its other steps do not need that plugin.', 'alphabridge-mcp' ) : '' );
 		}
 		if ( 'none' === $reach['back'] ) {
 			return $page
