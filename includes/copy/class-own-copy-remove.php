@@ -68,6 +68,7 @@ final class AB_MCP_Own_Copy_Remove {
 	/** A line of a wp-config.php that says the prefix of the tables, and one that says the database: the value is the last part, where it is one. */
 	const PREFIX   = '/^[ \t]*\$table_prefix\s*=\s*(?:([\'"])([^\'"\\\\$]*)\1\s*;)?/m';
 	const DATABASE = '/^[ \t]*define\s*\(\s*[\'"]DB_NAME[\'"]\s*,\s*(?:([\'"])([^\'"\\\\$]*)\1\s*[,)])?/mi';
+	const SERVER   = '/^[ \t]*define\s*\(\s*[\'"]DB_HOST[\'"]\s*,\s*(?:([\'"])([^\'"\\\\$]*)\1\s*[,)])?/mi';
 
 	/**
 	 * Whether the copy may go now.
@@ -301,7 +302,8 @@ final class AB_MCP_Own_Copy_Remove {
 		}
 		$prefix = self::says( $text, self::PREFIX, $order['prefix'] );
 		$name   = false !== strpos( $text, "\ndefine( 'DB_NAME', " . var_export( DB_NAME, true ) . " );\n" ) ? true : self::says( $text, self::DATABASE, DB_NAME ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- as AB_MCP_Own_Copy_Config writes it.
-		if ( false === $prefix || false === $name ) {
+		// On another server it is a site of its own as well, whatever its database is called there.
+		if ( false === $prefix || false === $name || false === self::says( $text, self::SERVER, DB_HOST ) ) {
 			return false;
 		}
 		return $prefix && $name ? true : null;
@@ -312,7 +314,7 @@ final class AB_MCP_Own_Copy_Remove {
 	 * take both for the same.
 	 *
 	 * @param string $text Text of a wp-config.php.
-	 * @param string $line PREFIX or DATABASE.
+	 * @param string $line PREFIX, DATABASE or SERVER.
 	 * @param string $is   The value.
 	 * @return bool|null Null where it gives none, or not as a plain text, or
 	 *                   another one too.

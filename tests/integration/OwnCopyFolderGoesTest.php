@@ -257,7 +257,8 @@ final class OwnCopyFolderGoesTest extends TestCase {
 			0 === $n % 10 && self::assertSame( $was, $live(), 'this site answers as before' );
 			$said = self::remove_in( 0.2 );
 		}
-		self::assertSame( array( true, true ), array( isset( $steps['folder'] ), isset( $steps['tables'] ) ) );
+		// A fast server takes all tables in the piece after the last folder: then no visitor came between.
+		self::assertTrue( isset( $steps['folder'] ) );
 		self::assertGreaterThan( 4, $n );
 		self::assertGone();
 		self::assertSame( $was, $live() );
@@ -548,6 +549,7 @@ final class OwnCopyFolderGoesTest extends TestCase {
 			'the closed copy of another order'          => array( $folder( array( 'index.php' => 'x', 'wp-config.php' => Remove::GONE . "exit;\n\ndefine( '" . Dir::MARK . "', '" . self::OTHER . "' );\n// prefix: abs1_\n" ) ) ),
 			'a site somebody made of the copy in place' => array( static fn() => self::edited( array( "'abs1_'" => "'mine_'" ) ) ),
 			'one in place, with a database of its own'  => array( static fn() => self::edited( array( "'DB_NAME', '" . DB_NAME . "'" => "'DB_NAME', 'mine'" ) ) ),
+			'one in place, with a server of its own'    => array( static fn() => self::edited( array( "'DB_HOST', '" . DB_HOST . "'" => "'DB_HOST', 'db.example.org'" ) ) ),
 			'a file'                                    => array( static function (): void {
 				AB_MCP_IT_Process::remove_tree( self::folder() );
 				file_put_contents( self::folder(), 'mine' );
