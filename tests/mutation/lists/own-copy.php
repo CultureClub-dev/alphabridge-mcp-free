@@ -520,7 +520,7 @@ return array(
 		'clause'  => 'uninstall_copy(): a store whose manifest names another folder is not that of the copy',
 		'file'    => $store,
 		'search'  => "'abspath'  => rtrim( \$site, '/\\\\' ) . DIRECTORY_SEPARATOR . \$name,",
-		'replace' => '',
+		'replace' => "'format'   => self::FORMAT,",
 		'run'     => $it( 'OwnCopyStoreTest', 'testNoOtherStoreGoes' ),
 		'expect'  => '/testNoOtherStoreGoes/',
 	),
