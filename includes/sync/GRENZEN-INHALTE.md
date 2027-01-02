@@ -1445,7 +1445,8 @@ Schreiber, der für die Typen angemeldet ist; dieses Plugin meldet keinen an.
   wörtlich dasselbe hat, und nie beim Einschalten.
 - **Ein Popup, das von selbst aufgeht und Bedingungen hat,** bleibt, solange Live es an einer Stelle mitlädt, die die Kopie
   nicht hat (`places()`, `held()`): ein Menüpunkt, ein Inhalt, ein Widget. Entwürfe, der Papierkorb und inaktive Widgets
-  zählen nicht. Dieselbe Stelle hat die Nummer ihres Paars, ohne Paar dieselbe Nummer und dieselbe Erstellzeit.
+  zählen nicht. Dieselbe Stelle hat die Nummer ihres Paars, ohne Paar dieselbe Nummer und dieselbe Erstellzeit, ein Widget
+  dieselbe Nummer und denselben Bereich. Ist die Seite nur auf der Kopie privat, gilt sie dort trotzdem als dieselbe Stelle.
 - Lädt die Kopie ein Popup über Menü oder Klasse auch auf anderen Seiten, tut Live nach dem Klick dasselbe.
 - Ruft eine Seite, die später live geht, ein Popup auf, das von selbst aufgeht, geht es auch dort auf, wie auf der Kopie.
 - **Nicht als Stelle erkannt:** ein Aufruf in Elementor und in Feldern von ACF, in einer Datei des Themes, über den Namen des
@@ -1458,6 +1459,7 @@ Schreiber, der für die Typen angemeldet ist; dieses Plugin meldet keinen an.
   Datenstand. Ein gelöschtes wird nur genannt.
 - **Eine Kopie von vorher:** Ein Popup bekommt nachträglich nur ein Paar, wenn es auf beiden Websites gleich ist
   (`AB_MCP_Sync_Start::counts_late()`). Was die Person vorher daran geändert hat, bleibt ohne Paar und wird genannt.
+- Ein eigener Inhaltstyp mit dem Namen `popup`, ohne Popup Maker, bleibt auf der Kopie.
 - Ist Popup Maker auf der Kopie nach dem ersten Abholen aus, gilt ein Popup mit Paar dort als geändert und bleibt.
 - Gelesen in Popup Maker 1.25.1.
 

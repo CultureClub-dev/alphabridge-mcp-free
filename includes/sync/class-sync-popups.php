@@ -29,8 +29,9 @@
  * opens there. So one of the copy that opens by itself and has conditions stays
  * while this site loads it at a place the copy does not (places(), held()).
  *
- * The line of a popup says this beside its form (said(), the field popup): on,
- * alone, called|<place>|<time it was made>, other|<hash of what is foreign>, old
+ * The line of a popup says this beside its form (said(), the field popup): on
+ * (beside it private or future, where nobody sees it yet), alone,
+ * called|<place>|<time it was made, of a widget its area>, other|<hash of what is foreign>, old
  * (its data is of a version the plugin still has to change), cta (it has a Call
  * to Action, an entry of its own no click takes).
  *
@@ -157,9 +158,10 @@ final class AB_MCP_Sync_Popups {
 	}
 
 	/**
-	 * Whether the copy read its popups as the version before did: one of its
-	 * lines has the lock of a type nobody knows. An older version, one on which
-	 * Popup Maker does not run, or a package of an assistant.
+	 * Whether the copy read its popups as the version before did, where this site
+	 * reads them as objects: one of its lines has the lock of a type nobody
+	 * knows. An older version, one on which Popup Maker does not run, or a
+	 * package of an assistant.
 	 *
 	 * @param array[] $lines The lines of the copy.
 	 * @return bool
@@ -167,7 +169,7 @@ final class AB_MCP_Sync_Popups {
 	public static function read_before( array $lines ) {
 		foreach ( $lines as $line ) {
 			if ( isset( self::TYPES[ (string) ( $line['identity']['post_type'] ?? '' ) ] ) && self::unknown( $line ) ) {
-				return true;
+				return self::on();
 			}
 		}
 		return false;
@@ -496,7 +498,7 @@ final class AB_MCP_Sync_Popups {
 			$out      = array_merge(
 				$out,
 				1 === preg_match( '~<!--\s+wp:popup-maker/cta-button[\s/]|\[pum_cta[\s\]]~', (string) ( $row['post_content'] ?? '' ) ) ? array( 'cta' ) : array(),
-				$on ? array( 'on' ) : array(),
+				$on ? ( 'publish' === $row['post_status'] ? array( 'on' ) : array( 'on', $row['post_status'] ) ) : array(),
 				// Settings that do not read are foreign as a whole.
 				array_values( array_unique( array_map( array( __CLASS__, 'other' ), null === $settings ? array( array( 'settings', (string) ( $own[ self::SETTINGS ] ?? '' ) ) ) : array_values( self::foreign( $settings ) ) ) ) )
 			);
@@ -528,7 +530,7 @@ final class AB_MCP_Sync_Popups {
 	 * inactive widget.
 	 *
 	 * @param int $id The popup.
-	 * @return array<string,int>|null By post:<number>, menu_item:<number> or widget:<id> the time it was made, 0 for a widget; null where the rows do not read.
+	 * @return array<string,int|string>|null By post:<number> or menu_item:<number> the time it was made, by widget:<id> its area; null where the rows do not read.
 	 */
 	public static function places( $id ) {
 		$id    = (int) $id;
@@ -540,11 +542,10 @@ final class AB_MCP_Sync_Popups {
 		if ( null === $texts || null === $items || null === $rows || null === $areas ) {
 			return null;
 		}
-		$calls = static fn( array $contents ): bool => AB_MCP_Sync_Forms::called( $contents, $id, self::POPUP ) || array() !== preg_grep( '/class=[\'"][^"\']*?popmake-' . $id . '(?!\d)/', $contents );
 		$out   = array();
 		foreach ( $texts as $one ) {
 			// Its own text stands only where it is loaded already.
-			if ( $id !== $one['id'] && $calls( array( $one['content'] ) ) ) {
+			if ( $id !== $one['id'] && self::loads( array( $one['content'] ), $id ) ) {
 				$out[ 'post:' . $one['id'] ] = $one['made'];
 			}
 		}
@@ -560,18 +561,43 @@ final class AB_MCP_Sync_Popups {
 			}
 		}
 		$areas = false === $areas ? array() : AB_MCP_Sync_Canon::unserialized( $areas['value'] )['value'];
-		foreach ( array_diff_key( is_array( $areas ) ? $areas : array(), array_flip( array( 'wp_inactive_widgets', 'array_version' ) ) ) as $widgets ) {
+		return $out + self::widget_places( $id, is_array( $areas ) ? $areas : array(), $rows );
+	}
+
+	/**
+	 * The widgets that load a popup, for places(): each type is unpacked once.
+	 *
+	 * @param int                  $id    The popup.
+	 * @param array                $areas The areas with their widgets.
+	 * @param array<string,string> $rows  The settings of the widgets, by widget_<type>, as stored.
+	 * @return array<string,string> By widget:<id> its area.
+	 */
+	public static function widget_places( $id, array $areas, array $rows ) {
+		$own = array();
+		$out = array();
+		foreach ( array_diff_key( $areas, array_flip( array( 'wp_inactive_widgets', 'array_version' ) ) ) as $area => $widgets ) {
 			foreach ( is_array( $widgets ) ? $widgets : array() as $widget ) {
 				if ( 1 !== preg_match( '/^(.+)-(\d+)\z/', (string) $widget, $is ) || ! isset( $rows[ 'widget_' . $is[1] ] ) ) {
 					continue;
 				}
-				$own = AB_MCP_Sync_Canon::unserialized( $rows[ 'widget_' . $is[1] ] )['value'];
-				if ( $calls( AB_MCP_Sync_Forms::texts_of_widget( $is[1], is_array( $own ) ? $own[ (int) $is[2] ] ?? null : null ) ) ) {
-					$out[ 'widget:' . $widget ] = 0;
+				$own[ $is[1] ] = $own[ $is[1] ] ?? (array) AB_MCP_Sync_Canon::unserialized( $rows[ 'widget_' . $is[1] ] )['value'];
+				if ( self::loads( AB_MCP_Sync_Forms::texts_of_widget( $is[1], $own[ $is[1] ][ (int) $is[2] ] ?? null ), $id ) ) {
+					$out[ 'widget:' . $widget ] = (string) $area;
 				}
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * Whether one of these contents loads a popup.
+	 *
+	 * @param string[] $contents The contents.
+	 * @param int      $id       The popup.
+	 * @return bool
+	 */
+	private static function loads( array $contents, $id ) {
+		return AB_MCP_Sync_Forms::called( $contents, $id, self::POPUP ) || array() !== preg_grep( '/class=[\'"][^"\']*?popmake-' . $id . '(?!\d)/', $contents );
 	}
 
 	/* ------------------------------------------------- whether it stays */
@@ -583,23 +609,27 @@ final class AB_MCP_Sync_Popups {
 	 *
 	 * - Its data is old on one of the two sites, or it has a Call to Action.
 	 * - It has something foreign the popup here has not; or any of it, where
-	 *   the popup is switched off here and on on the copy: then the click would
-	 *   switch on what nobody checked.
+	 *   the popup is switched off here and on on the copy, or nobody sees it
+	 *   here yet and the copy has another state: then the click would switch on
+	 *   what nobody checked.
 	 * - It opens by itself under conditions, and this site loads it at a place
 	 *   where the copy does not. The same place has the other number of its
-	 *   pair, or, without one, the same number and the same time.
+	 *   pair, or, without one, the same number and the same time; a widget the
+	 *   same number and the same area.
 	 *
-	 * @param string[]               $there  The field popup of the line of the copy.
-	 * @param string[]               $here   That of the one here.
-	 * @param array<string,int>|null $places places() of the one here; null where they do not read.
-	 * @param array<int,int>         $map    The numbers of posts and menu items on the copy that have a pair => their number here.
+	 * @param string[]                      $there  The field popup of the line of the copy.
+	 * @param string[]                      $here   That of the one here.
+	 * @param array<string,int|string>|null $places places() of the one here; null where they do not read.
+	 * @param array<int,int>                $map    The numbers of posts and menu items on the copy that have a pair => their number here.
 	 * @return array{form:string,popup?:string}|null form: CALLED or UNREAD; popup: the place.
 	 */
 	public static function held( array $there, array $here, $places, array $map ) {
 		$of    = static fn( array $said, string $what ): array => array_values( preg_grep( '/^' . $what . '\|/', $said ) );
 		$other = $of( $there, 'other' );
+		$state = static fn( array $said ): array => array_values( array_intersect( array( 'private', 'future' ), $said ) );
+		$seen  = in_array( 'on', $here, true ) && ( array() === $state( $here ) || $state( $here ) === $state( $there ) );
 		if ( array() !== array_intersect( array( 'old', 'cta' ), array_merge( $there, $here ) ) || array() !== array_diff( $other, $of( $here, 'other' ) )
-			|| ( array() !== $other && in_array( 'on', $there, true ) && ! in_array( 'on', $here, true ) ) ) {
+			|| ( array() !== $other && in_array( 'on', $there, true ) && ! $seen ) ) {
 			return array( 'form' => self::UNREAD );
 		}
 		if ( ! in_array( 'alone', $there, true ) || array() === $places ) {
@@ -607,7 +637,7 @@ final class AB_MCP_Sync_Popups {
 		}
 		$same = array();
 		foreach ( $of( $there, 'called' ) as $one ) {
-			list( , $place, $at )  = explode( '|', $one ) + array( '', '', '' );
+			list( , $place, $at )  = explode( '|', $one, 3 ) + array( '', '', '' );
 			list( $kind, $id )     = explode( ':', $place, 2 ) + array( '', '' );
 			$to                    = 'widget' === $kind ? null : $map[ (int) $id ] ?? null;
 			$same[ null === $to ? "$place|$at" : "$kind:$to" ] = true;

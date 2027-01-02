@@ -129,6 +129,23 @@ final class SyncPopupsTest extends TestCase {
 		self::assertSame( array( 'on' ), self::said( array() ) );
 		self::assertSame( array(), self::said( array(), array(), array( 'enabled' => '0', 'popup_settings' => serialize( array() ) ) ) );
 		self::assertSame( array( 'cta', 'on' ), self::said( array(), array( 'post_content' => '<!-- wp:popup-maker/cta-button {"ctaId":9} /-->' ) ) );
+		self::assertSame( array( array( 'on', 'private' ), array( 'on', 'future' ) ), array( self::said( array(), array( 'post_status' => 'private' ) ), self::said( array(), array( 'post_status' => 'future' ) ) ), 'On, and seen by nobody yet.' );
+	}
+
+	/** Prüft, the head of a report says that the copy read its popups as before only where this site reads them as objects. */
+	public function testACopyReadItsPopupsAsBeforeOnlyWhereThisSiteReadsThem(): void {
+		$lines = array( array( 'identity' => array( 'post_type' => 'popup' ), 'locks' => array( array( 'key' => 'post_type:*' ) ) ) );
+		self::assertTrue( AB_MCP_Sync_Popups::read_before( $lines ) );
+		AB_MCP_Sync_Exclusions::$reads = array();
+		self::assertFalse( AB_MCP_Sync_Popups::read_before( $lines ) );
+	}
+
+	/** Prüft, the widgets of this site that load a popup: each with its area, and the settings of a type are unpacked once. */
+	public function testAWidgetThatLoadsAPopupHasItsArea(): void {
+		$text  = static fn( string $of ): array => array( 'text' => '<a class="popmake-' . $of . '">Los</a>' );
+		$rows  = array( 'widget_text' => serialize( array( 2 => $text( '57' ), 3 => $text( '57' ), 4 => $text( '58' ), 5 => $text( '57' ), '_multiwidget' => 1 ) ) );
+		$areas = array( 'wp_inactive_widgets' => array( 'text-5' ), 'sidebar-1' => array( 'text-2', 'text-4', 'nav-9' ), 'footer' => array( 'text-3' ), 'array_version' => 3 );
+		self::assertSame( array( 'widget:text-2' => 'sidebar-1', 'widget:text-3' => 'footer' ), AB_MCP_Sync_Popups::widget_places( 57, $areas, $rows ) );
 	}
 
 	/** Prüft, settings written for this site: each number that of its pair, a text of numbers with a comma and a space, what is foreign as it is; byte for byte where nothing changes; a page without a pair is missing. */
@@ -156,6 +173,12 @@ final class SyncPopupsTest extends TestCase {
 	#[TestWith( array( null, array( 'on', 'other|a' ), array( 'on', 'other|a', 'other|b' ), array() ) )]
 	#[TestWith( array( 'popup_unread', array( 'on', 'other|a' ), array( 'other|a' ), array() ) )]
 	#[TestWith( array( null, array( 'other|a' ), array( 'other|a' ), array() ) )]
+	#[TestWith( array( 'popup_unread', array( 'on', 'other|a' ), array( 'on', 'private', 'other|a' ), array() ) )]
+	#[TestWith( array( 'popup_unread', array( 'on', 'other|a' ), array( 'on', 'future', 'other|a' ), array() ) )]
+	#[TestWith( array( 'popup_unread', array( 'on', 'future', 'other|a' ), array( 'on', 'private', 'other|a' ), array() ) )]
+	#[TestWith( array( null, array( 'on', 'private', 'other|a' ), array( 'on', 'private', 'other|a' ), array() ) )]
+	#[TestWith( array( null, array( 'on', 'private', 'other|a' ), array( 'on', 'other|a' ), array() ) )]
+	#[TestWith( array( null, array( 'on' ), array( 'on', 'private' ), array() ) )]
 	#[TestWith( array( 'popup_unread', array( 'on' ), array( 'old', 'on' ), array() ) )]
 	#[TestWith( array( 'popup_unread', array( 'cta', 'on' ), array( 'cta', 'on' ), array() ) )]
 	#[TestWith( array( null, array( 'on' ), array( 'on' ), array( 'menu_item:9' => 5 ) ) )]
@@ -164,8 +187,9 @@ final class SyncPopupsTest extends TestCase {
 	#[TestWith( array( 'menu_item:9', array( 'on', 'alone', 'called|menu_item:9|6' ), array( 'on' ), array( 'menu_item:9' => 5 ) ) )]
 	#[TestWith( array( null, array( 'on', 'alone', 'called|post:30|6' ), array( 'on' ), array( 'post:90' => 5 ) ) )]
 	#[TestWith( array( 'post:30', array( 'on', 'alone', 'called|post:30|5' ), array( 'on' ), array( 'post:30' => 5 ) ) )]
-	#[TestWith( array( null, array( 'on', 'alone', 'called|widget:text-2|0' ), array( 'on' ), array( 'widget:text-2' => 0 ) ) )]
-	#[TestWith( array( 'widget:text-3', array( 'on', 'alone', 'called|widget:text-2|0' ), array( 'on' ), array( 'widget:text-2' => 0, 'widget:text-3' => 0 ) ) )]
+	#[TestWith( array( null, array( 'on', 'alone', 'called|widget:text-2|sidebar-1' ), array( 'on' ), array( 'widget:text-2' => 'sidebar-1' ) ) )]
+	#[TestWith( array( 'widget:text-2', array( 'on', 'alone', 'called|widget:text-2|sidebar-1' ), array( 'on' ), array( 'widget:text-2' => 'footer' ) ) )]
+	#[TestWith( array( 'widget:text-3', array( 'on', 'alone', 'called|widget:text-2|sidebar-1' ), array( 'on' ), array( 'widget:text-2' => 'sidebar-1', 'widget:text-3' => 'sidebar-1' ) ) )]
 	#[TestWith( array( 'popup_unread', array( 'on', 'alone' ), array( 'on' ), null ) )]
 	public function testWhatHoldsAPopup( ?string $why, array $there, array $here, ?array $places ): void {
 		$read = AB_MCP_Sync_Popups::held( $there, $here, $places, array( 30 => 90 ) );
