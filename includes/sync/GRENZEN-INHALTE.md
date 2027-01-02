@@ -1409,7 +1409,7 @@ keines mit.
 
 ## Seiten, die ein Popup von Popup Maker öffnen (`AB_MCP_Sync_Forms`)
 
-Popups gehen nicht mit; die Karte nennt sie. Eine Seite (Beitrag, Muster, Vorlage, Widget-Bereich), die eines öffnet, geht
+Ein neues Popup geht nicht mit; die Karte nennt es. Eine Seite (Beitrag, Muster, Vorlage, Widget-Bereich), die eines öffnet, geht
 nach derselben Regel wie eine mit Formular: gleiche Nummer und gleiche Erstellzeit, oder der Aufruf steht auf Live schon.
 Zusätzlich muss das Popup dort veröffentlicht und eingeschaltet sein (`opens()`); ist es das nicht, sagt der Satz das.
 
@@ -1426,6 +1426,39 @@ Zusätzlich muss das Popup dort veröffentlicht und eingeschaltet sein (`opens()
   nicht mitgeht, steht der Satz zum Formular.
 - Nennt die Kopie die Popups nicht (ältere Fassung, Paket der KI), gilt dasselbe wie bei den Formularen; ist das Popup
   dieser Nummer auf Live ausgeschaltet, sagt der Satz das.
+- Gelesen in Popup Maker 1.25.1.
+
+## Popups von Popup Maker als eigenes Stück (`AB_MCP_Sync_Popups`)
+
+Die Typen `popup` und `popup_theme` werden gelesen, verglichen und gepaart wie ein Formular. Schreiben kann sie nur ein
+Schreiber, der für die Typen angemeldet ist; dieses Plugin meldet keinen an.
+
+- **Gelesen werden sie nur so, wo es den Schreiber gibt** (`on()`) und Popup Maker läuft. Die Live-Website sagt es der Kopie
+  mit dem Wort `popups` (`AB_MCP_Sync_Order::READS`). Ohne Schreiber, mit einer älteren Live-Website, mit einem Paket der
+  KI und dort, wo Popup Maker aus ist, sind sie weiterhin von einem unbekannten Typ. Hat die Kopie ihre Popups so gelesen,
+  liest Live die eigenen für diesen Bericht ebenso (`as_the_copy()`).
+- **Je Website eigen und nie eine Änderung** (`rows()`): Zähler, Datenstand, Vermerke des Plugins am Theme, Kategorien und
+  Schlagwörter der Popups, der Name (`post_name`). Ohne das Feld `enabled` gilt ein Popup als eingeschaltet.
+- **Was der Klick an den Einstellungen versteht,** steht in den Konstanten der Klasse. Alles andere ist fremd (`foreign()`):
+  jede Bedingung auf Kategorien und andere Begriffe, `page_template`, eigene Inhaltstypen, die Bedingungen der Vorschau und
+  der Erweiterungen, ein Auslöser oder ein Cookie auf ein bestimmtes Formular. Fremdes geht nur mit, wo das Popup auf Live
+  wörtlich dasselbe hat, und nie beim Einschalten.
+- **Ein Popup, das von selbst aufgeht und Bedingungen hat,** bleibt, solange Live es an einer Stelle mitlädt, die die Kopie
+  nicht hat (`places()`, `held()`): ein Menüpunkt, ein Inhalt, ein Widget. Entwürfe, der Papierkorb und inaktive Widgets
+  zählen nicht. Dieselbe Stelle hat die Nummer ihres Paars, ohne Paar dieselbe Nummer und dieselbe Erstellzeit.
+- Lädt die Kopie ein Popup über Menü oder Klasse auch auf anderen Seiten, tut Live nach dem Klick dasselbe.
+- Ruft eine Seite, die später live geht, ein Popup auf, das von selbst aufgeht, geht es auch dort auf, wie auf der Kopie.
+- **Nicht als Stelle erkannt:** ein Aufruf in Elementor und in Feldern von ACF, in einer Datei des Themes, über den Namen des
+  Popups (`popmake-sommeraktion`) und über eine eigene CSS-Auswahl. Ein Link auf `#popmake-<Nummer>` zählt als Stelle,
+  obwohl er das Popup nicht selbst lädt.
+- Der Formularvergleich von Popup Maker prüft nur den Anfang (`wpforms_12` passt auf `wpforms_123`); solche Auslöser gehen
+  nur unverändert mit.
+- Ein schon gesetzter Cookie im Browser eines Besuchers bleibt nach «Undo».
+- **Ein neues Popup und ein neues Theme** bleiben auf der Kopie, ebenso ein Popup mit «Call to Action» und eines mit altem
+  Datenstand. Ein gelöschtes wird nur genannt.
+- **Eine Kopie von vorher:** Ein Popup bekommt nachträglich nur ein Paar, wenn es auf beiden Websites gleich ist
+  (`AB_MCP_Sync_Start::counts_late()`). Was die Person vorher daran geändert hat, bleibt ohne Paar und wird genannt.
+- Ist Popup Maker auf der Kopie nach dem ersten Abholen aus, gilt ein Popup mit Paar dort als geändert und bleibt.
 - Gelesen in Popup Maker 1.25.1.
 
 ## Formulare von Contact Form 7 als eigenes Stück

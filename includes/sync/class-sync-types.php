@@ -294,6 +294,12 @@ final class AB_MCP_Sync_Types {
 			return $line;
 		}
 		$type = $line['identity']['post_type'] ?? null;
+		if ( 'post' === ( $line['kind'] ?? null ) && is_string( $type ) && isset( AB_MCP_Sync_Popups::TYPES[ $type ] ) && ! AB_MCP_Sync_Popups::on() && ! AB_MCP_Sync_Popups::unknown( $line ) ) {
+			// Popup Maker, or the writer of its popups, is gone here since the copy was asked.
+			$line['locks']   = (array) ( $line['locks'] ?? array() );
+			$line['locks'][] = self::lock() + array( 'at' => 'type' );
+			return $line;
+		}
 		if ( 'post' !== ( $line['kind'] ?? null ) || ! is_string( $type ) || isset( AB_MCP_Sync_Kinds::OWNERSHIP[ 'post_type:' . $type ] ) || in_array( 'post_type:*', array_column( (array) ( $line['locks'] ?? array() ), 'key' ), true ) ) {
 			return $line;
 		}

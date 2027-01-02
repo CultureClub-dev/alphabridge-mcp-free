@@ -1407,6 +1407,7 @@ final class AB_MCP_Sync_Engine {
 		$prepared += array_intersect_key( $item, array( 'over' => true, 'back' => true ) );
 		$ok        = $w::precheck( $prepared, $live_id, (int) $ctx['now'] );
 		$ok        = is_wp_error( $ok ) ? $ok : AB_MCP_Sync_Forms::refusal( $line, (string) $item['kind'], $live_id, $ctx );
+		$ok        = is_wp_error( $ok ) ? $ok : AB_MCP_Sync_Popups::refusal( $line, (string) $item['kind'], $live_id, $ctx );
 		$ok        = is_wp_error( $ok ) ? $ok : AB_MCP_Sync_Languages::refusal( $line, (string) $item['kind'], $live_id );
 		if ( is_wp_error( $ok ) ) {
 			return self::finding( $item, $ok->get_error_message(), $ok );
@@ -1892,6 +1893,7 @@ final class AB_MCP_Sync_Engine {
 		$prepared += array_intersect_key( $item, array( 'back' => true ) );
 		$ok        = $w::precheck( $prepared, $live_id, (int) $ctx['now'] );
 		$ok        = is_wp_error( $ok ) ? $ok : AB_MCP_Sync_Forms::refusal( $line, (string) $item['kind'], $live_id, $ctx );
+		$ok        = is_wp_error( $ok ) ? $ok : AB_MCP_Sync_Popups::refusal( $line, (string) $item['kind'], $live_id, $ctx );
 		$ok        = is_wp_error( $ok ) ? $ok : AB_MCP_Sync_Languages::refusal( $line, (string) $item['kind'], $live_id );
 		if ( is_wp_error( $ok ) ) {
 			// A page that became the home page since the check, whose form this site does not have any more, or that would not have its language here: the click leaves it and goes on (AB_MCP_Transfer_Held::drafts()).

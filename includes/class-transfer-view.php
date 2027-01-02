@@ -548,7 +548,7 @@ final class AB_MCP_Transfer_View {
 	 * @param string $id Its id, such as text-3.
 	 * @return string
 	 */
-	private static function widget_name( $id ) {
+	public static function widget_name( $id ) {
 		$base = (string) preg_replace( '/-\d+\z/', '', $id );
 		$is   = ( (array) get_option( 'widget_' . $base ) )[ (int) substr( $id, strlen( $base ) + 1 ) ] ?? null;
 		foreach ( array( 'title', 'text', 'content' ) as $field ) {

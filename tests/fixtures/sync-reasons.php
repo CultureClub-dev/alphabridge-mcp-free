@@ -93,6 +93,16 @@ return array(
 			'plugin' => array( array( 'includes/sync/class-sync-kinds.php', 78, "'post_type:wpforms'" ) ),
 			'plan' => 'Formulare von WPForms Lite (Steuerung, 29.12.2026)',
 		),
+		'post_type:popup'                => array(
+			'why'  => 'A popup of Popup Maker 1.25.1 is a post of its type with its settings in fields (classes/Model/Popup.php); it is read as one only where a writer registered for the type is.',
+			'plugin' => array( array( 'includes/sync/class-sync-kinds.php', 80, "'post_type:popup'" ) ),
+			'plan' => 'Popups von Popup Maker (Steuerung, 01.01.2027)',
+		),
+		'post_type:popup_theme'          => array(
+			'why'  => 'A theme of popups of Popup Maker 1.25.1 is a post of its type with its settings in one field (classes/Model/Theme.php); it is read as one only where a writer registered for the type is.',
+			'plugin' => array( array( 'includes/sync/class-sync-kinds.php', 81, "'post_type:popup_theme'" ) ),
+			'plan' => 'Popups von Popup Maker (Steuerung, 01.01.2027)',
+		),
 		'post_type:wp_font_family'       => array(
 			'why'  => 'A font family (A20) comes with files under uploads/fonts that are no attachments: with the files of Z8b.',
 			'core' => array( array( 'wp-includes/post.php', 597, "'wp_font_family'," ), array( 'wp-includes/fonts.php', 179, "'/fonts'", '_wp_filter_font_directory 1/4' ) ),

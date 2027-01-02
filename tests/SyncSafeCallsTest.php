@@ -520,6 +520,14 @@ final class SyncSafeCallsTest extends TestCase {
 			'shortcode_exists' => array( 1, 'runs(): the same, by its shortcode; no value the takeover compares.' ),
 			'wp_get_active_and_valid_plugins' => array( 1, 'runs(): the main files WordPress loads, as it reads them itself; only whether one of PLUGINS is among them comes of it, no value the takeover compares.' ),
 		),
+		'class-sync-popups.php' => array(
+			'->get_condition' => array( 1, 'answers_here(): which function of Popup Maker answers a condition of a popup, right before its write; a refusal keeps the popup, never a value the takeover compares or hashes.' ),
+			'AB_MCP_Transfer_View::widget_name' => array( 1, 'place_name(): what a person knows a widget by, for a sentence; no value the takeover compares.' ),
+			'PUM_Conditions::instance' => array( 1, 'answers_here(): likewise.' ),
+			'__' => array( 2, 'called_text() and unread_text(): why a popup stays on the copy, for the person and the refusal of its write, in the language of the site as it is made; no value the takeover compares or hashes.' ),
+			'get_post' => array( 1, 'place_name(): the title of a page or a menu item, for that sentence.' ),
+			'wp_setup_nav_menu_item' => array( 1, 'place_name(): the label of a menu item as WordPress shows it, for that sentence.' ),
+		),
 		'class-sync-grant.php' => array(
 			'__' => array( 1, 'the refusals and errors the tools wp_site_* pass on, in the language of the site as they are made; the locale of the site and its bundled translation are read, no value the takeover compares or hashes; checked_before() alone reads a placeholder of a value not shown, and a credential it finds there hides that value in the answer, never a write (branch 13 text/z8, Codex rounds 1 and 2).' ),
 		),
@@ -654,7 +662,7 @@ final class SyncSafeCallsTest extends TestCase {
 			'$class::roll_back_left' => array( 1, 'freed(): a transaction of the runs or of the pairs that this request left open is rolled back before its lock goes, at the end of PHP; nothing read, no stored value.' ),
 			'wp_raise_memory_limit'                => array( 1, 'fulfil(): the memory of a confirmed order, as WordPress asks for it on every page of wp-admin (G-5-52); no stored value.' ),
 			'AB_MCP_Auth::connection_state'        => array( 1, 'status(): the answer to the question of the production site whether an AI is connected here (V): the stored connections as verify_token() would let them in, three values; nothing of it is compared, hashed or written.' ),
-			'->get_header'                         => array( 6, 'proven(): the secret of the order in its header, compared with the sheet of the production site; accepts(): the announcement in its header after proven(), checked against ACCEPTED; respond(): those of WIDGETS, HEADER_ROWS, FORMS and TRANSLATIONS, each compared with 1; request values, no stored value.' ),
+			'->get_header'                         => array( 7, 'respond(): the words of READS, each kept only where it is one of READ, a request value; proven(): the secret of the order in its header, compared with the sheet of the production site; accepts(): the announcement in its header after proven(), checked against ACCEPTED; respond(): those of WIDGETS, HEADER_ROWS, FORMS and TRANSLATIONS, each compared with 1; request values, no stored value.' ),
 			'AB_MCP_Copy_Board::act'               => array( 1, 'board(): the one step the order of the production site names, of the sharing (R1) or of a restore point (R3a), done as by the buttons of the cards on this copy, after the one check of cleared(); no value of the takeover.' ),
 			'AB_MCP_Copy_Board::listed'            => array( 1, 'sheet(): compares the refs of an order of copy with the fixed list of steps; no stored value.' ),
 			'AB_MCP_Copy_Board::read'              => array( 1, 'board(): the state of the sharing of this copy for its production site (R1), and its restore points (R3a), values alone; nothing of it is compared or hashed here.' ),

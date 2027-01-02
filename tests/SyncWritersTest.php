@@ -444,6 +444,8 @@ final class SyncWritersTest extends TestCase {
 				array( 'class-sync-out.php', 'returned', "\$now['row']['post_type']" ),
 				// Whether this site writes the type of a post whose pair may name one made anew.
 				array( 'class-sync-pickup.php', 'renews', '$subtype' ),
+				// Whether this site reads popups as objects: where something writes them.
+				array( 'class-sync-popups.php', 'on', 'self::POPUP' ),
 				array( 'class-sync-post-writer.php', 'lets_back', '$type' ),
 				array( 'class-sync-push.php', 'plan', "\$item['subtype']" ),
 				array( 'class-sync-push.php', 'verdict', "(string)(\$entry['subtype']??'')" ),
@@ -462,7 +464,7 @@ final class SyncWritersTest extends TestCase {
 				array( 'class-sync-types.php', 'can', '$type' ),
 			),
 			$calls,
-			'the thirty calls, each in its function with the subtype it asks' . $hint
+			'the thirty-one calls, each in its function with the subtype it asks' . $hint
 		);
 		$substitute = array_values( array_filter( $calls, static fn( array $call ): bool => false !== strpos( $call[2], '??' ) || 0 === strpos( $call[2], 'self::subtype_in(' ) ) );
 		self::assertSame( array( 'writer_of', 'check_item', 'planned_parents', 'verdict' ), array_column( $substitute, 1 ), 'four calls give a substitute for a missing subtype' . $hint );

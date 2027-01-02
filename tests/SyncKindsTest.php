@@ -31,6 +31,7 @@ use WP_Error;
 
 require_once __DIR__ . '/../includes/sync/class-sync-kinds.php';
 require_once __DIR__ . '/integration/support/wpforms-lite.php';
+require_once __DIR__ . '/shortcode-stubs.php';
 
 /**
  * A kind for the registry: a name, a phase and what it claims.
@@ -115,7 +116,7 @@ final class SyncKindsTest extends TestCase {
 
 	/** What each kind of Z8 owns, as the table must give it. */
 	private const OWNS = array(
-		'post'        => array( 'post_type:page', 'post_type:post', 'post_type:wp_block', 'post_type:wp_font_face', 'post_type:wp_font_family', 'post_type:wp_global_styles', 'post_type:wp_navigation', 'post_type:wp_template', 'post_type:wp_template_part', 'post_type:wpcf7_contact_form', 'post_type:wpforms', 'taxonomy:post_format', 'taxonomy:wp_template_part_area', 'taxonomy:wp_theme' ),
+		'post'        => array( 'post_type:page', 'post_type:popup', 'post_type:popup_theme', 'post_type:post', 'post_type:wp_block', 'post_type:wp_font_face', 'post_type:wp_font_family', 'post_type:wp_global_styles', 'post_type:wp_navigation', 'post_type:wp_template', 'post_type:wp_template_part', 'post_type:wpcf7_contact_form', 'post_type:wpforms', 'taxonomy:post_format', 'taxonomy:wp_template_part_area', 'taxonomy:wp_theme' ),
 		'attachment'  => array( 'files:attachment', 'post_type:attachment' ),
 		'term'        => array( 'taxonomy:category', 'taxonomy:post_tag', 'taxonomy:wp_pattern_category' ),
 		'menu'        => array( 'post_type:nav_menu_item', 'taxonomy:nav_menu', 'theme_mod:nav_menu_locations' ),
@@ -139,11 +140,16 @@ final class SyncKindsTest extends TestCase {
 		AB_MCP_Sync_Kinds::reset();
 		// WPForms runs here as Lite, whose forms are objects of their own.
 		AB_MCP_IT_WPForms::$pro = false;
+		// Popup Maker runs here, and something writes its popups.
+		add_shortcode( 'popup_trigger', '__return_empty_string' );
+		AB_MCP_Sync_Exclusions::$reads = array( 'popups' );
 	}
 
 	protected function tearDown(): void {
 		AB_MCP_Sync_Kinds::reset();
 		AB_MCP_IT_WPForms::$pro = true;
+		AB_MCP_Sync_Exclusions::$reads = null;
+		remove_shortcode( 'popup_trigger' );
 	}
 
 	private static function reasons(): array {
@@ -179,6 +185,8 @@ final class SyncKindsTest extends TestCase {
 			'post_type:wp_navigation'        => array( 'post_type', 'wp_navigation', 'z8', 'post', null ),
 			'post_type:wpcf7_contact_form'   => array( 'post_type', 'wpcf7_contact_form', 'z8', 'post', null ),
 			'post_type:wpforms'              => array( 'post_type', 'wpforms', 'z8', 'post', null ),
+			'post_type:popup'                => array( 'post_type', 'popup', 'z8', 'post', null ),
+			'post_type:popup_theme'          => array( 'post_type', 'popup_theme', 'z8', 'post', null ),
 			'post_type:wp_font_family'       => array( 'post_type', 'wp_font_family', 'z8', 'post', null ),
 			'post_type:wp_font_face'         => array( 'post_type', 'wp_font_face', 'z8', 'post', null ),
 			'post_type:*'                    => array( 'post_type', 'product', 'locked', null, 'Z8d' ),

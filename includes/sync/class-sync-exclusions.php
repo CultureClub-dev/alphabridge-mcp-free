@@ -129,6 +129,9 @@ final class AB_MCP_Sync_Exclusions {
 	/** @var bool Whether the forms of other plugins, and the numbers by which contents name them, are read as such; false only while this site answers a live site of an older version (AB_MCP_Sync_Forms::for_order()). */
 	public static $forms = true;
 
+	/** @var string[]|null What the live site this site answers announced that it reads besides (AB_MCP_Sync_Order::READS); null while this site reads for itself. */
+	public static $reads = null;
+
 	/**
 	 * Post meta keys that begin so: the state the trash keeps, oEmbed caches
 	 * kept on the post (B5), this plugin's own records (B6).

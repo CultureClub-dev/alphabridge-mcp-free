@@ -92,7 +92,7 @@ final class AB_MCP_Sync_Start {
 
 	/** The contents a person removes on a site, by pair kind and their subtypes (null: each): what removed() tells of, and nothing else. */
 	const CONTENTS = array(
-		'post'       => array( 'page', 'post', 'wpcf7_contact_form', 'wpforms' ),
+		'post'       => array( 'page', 'post', 'wpcf7_contact_form', 'wpforms', 'popup' ),
 		'attachment' => null,
 		'menu'       => null,
 		'menu_item'  => null,
@@ -407,7 +407,8 @@ final class AB_MCP_Sync_Start {
 	 * its form was not read whole), canon, language, the SHA-256 of its
 	 * identity (NAMED only, else null), the ids of its widgets (a widget
 	 * area, else null), the time of its last save (a post or an image, also
-	 * one a click may not read; else null); a held one (a credential) by its kind and the
+	 * one a click may not read; else null), and of a popup the word that it was
+	 * read as one (AB_MCP_Sync_Popups::WORD); a held one (a credential) by its kind and the
 	 * SHA-256 of its ref, as the inventory reduced it.
 	 *
 	 * @param array $line A line of the inventory (AB_MCP_Sync_Export::line()).
@@ -429,7 +430,7 @@ final class AB_MCP_Sync_Start {
 		}
 		$is = self::is( $line );
 		return AB_MCP_Sync_Canon::encode(
-			array(
+			array_merge( array(
 				$is['kind'],
 				$is['subtype'],
 				AB_MCP_Sync_Post_Writer::bytes( $line['ref'] ),
@@ -439,7 +440,7 @@ final class AB_MCP_Sync_Start {
 				$is['name'],
 				is_array( $line['instances'] ?? null ) ? array_values( $line['instances'] ) : null,
 				$line['modified'] ?? null,
-			)
+			), AB_MCP_Sync_Popups::is( $is['subtype'] ) ? array( AB_MCP_Sync_Popups::WORD ) : array() )
 		);
 	}
 
@@ -804,7 +805,7 @@ final class AB_MCP_Sync_Start {
 		}
 		$out = array();
 		foreach ( $lines as $line ) {
-			if ( ! in_array( count( $line ), array( 8, 9 ), true ) || ( $fonts && in_array( $line[1], AB_MCP_Sync_Decision::FONT_POSTS, true ) ) ) {
+			if ( ! in_array( count( $line ), array( 8, 9, 10 ), true ) || ( $fonts && in_array( $line[1], AB_MCP_Sync_Decision::FONT_POSTS, true ) ) ) {
 				continue;
 			}
 			$out[ $line[0] . "\0" . $line[2] ] = array(
@@ -816,7 +817,7 @@ final class AB_MCP_Sync_Start {
 				'hash'      => is_string( $line[3] ) && AB_MCP_Sync_Canon::VERSION === $line[4] ? $line[3] : null,
 				'instances' => $line[7],
 				'modified'  => is_int( $line[8] ?? null ) ? $line[8] : null,
-			);
+			) + ( isset( $line[9] ) ? array( 'read' => (string) $line[9] ) : array() );
 		}
 		return $out;
 	}
@@ -891,6 +892,9 @@ final class AB_MCP_Sync_Start {
 		if ( null === $was['hash'] || ! ( AB_MCP_Sync_Pickup::takes( $was['kind'], $was['subtype'], $was['ref'] ) || in_array( $was['subtype'], AB_MCP_Sync_Decision::FONT_POSTS, true ) ) ) {
 			return false;
 		}
+		if ( 'post' === $was['kind'] && isset( AB_MCP_Sync_Popups::TYPES[ $was['subtype'] ] ) && ! self::popup_counts( $was, $copy, $live ) ) {
+			return false;
+		}
 		foreach ( 'theme_mod' === $was['kind'] ? array( $copy, $live ) : array() as $line ) {
 			if ( is_array( $line ) && ! AB_MCP_Sync_Pickup::open_locks( 'theme_mod', $line['locks'] ?? array() ) ) {
 				return false;
@@ -922,6 +926,25 @@ final class AB_MCP_Sync_Start {
 			$then['name'] = null;
 		}
 		return $now === $then;
+	}
+
+	/**
+	 * Whether the state says of a popup or its theme who changed it: one noted
+	 * as this version reads it always does. One a version before noted holds
+	 * what the plugin counts as well, so a hash that is another one now proves
+	 * no change of a person: it does only where one of the two sites is still as
+	 * it says, or both are the same now.
+	 *
+	 * @param array      $was  A line of of().
+	 * @param array|null $copy See counts().
+	 * @param array|null $live See counts().
+	 * @return bool
+	 */
+	private static function popup_counts( array $was, $copy, $live ) {
+		if ( AB_MCP_Sync_Popups::unknown( $copy ) || AB_MCP_Sync_Popups::unknown( $live ) ) {
+			return false;
+		}
+		return isset( $was['read'] ) || null === $copy || null === $live || AB_MCP_Sync_Canon::is_at( $was['hash'], $copy ) || AB_MCP_Sync_Canon::is_at( $was['hash'], $live ) || self::alike( $copy, $live, $was );
 	}
 
 	/**
@@ -1518,6 +1541,10 @@ final class AB_MCP_Sync_Start {
 	 * @return bool
 	 */
 	public static function counts_late( array $was, $copy, $live ) {
+		if ( 'post' === $was['kind'] && isset( AB_MCP_Sync_Popups::TYPES[ $was['subtype'] ] ) ) {
+			// What a version before noted of one proves nothing now: only one that is the same on both sites gets its pair after all.
+			return self::counts( $was, $copy, $live ) && self::alike( $copy, $live, $was );
+		}
 		if ( 'theme_mod' === $was['kind'] || ( 'post' === $was['kind'] && AB_MCP_Sync_Types::goes( $was['subtype'] ) ) || ( 'term' === $was['kind'] && AB_MCP_Sync_Types::taxonomy( $was['subtype'] ) ) ) {
 			return self::counts( $was, $copy, $live );
 		}

@@ -706,6 +706,14 @@ final class AB_MCP_Transfer_Held {
 			// What the person did on this site stands, and the advice to do it is not said again.
 			return __( 'Both sites changed this since you made the copy, so the click keeps the version of the live site. If you still want your change from the copy, make it on the live site as well.', 'alphabridge-mcp' );
 		}
+		if ( AB_MCP_Sync_Popups::UNREAD === ( $facts['form'] ?? null ) ) {
+			$way = AB_MCP_Put_Live_Way::PIECE;
+			return AB_MCP_Sync_Popups::unread_text();
+		}
+		if ( '' !== $lock && AB_MCP_Sync_Popups::CALLED === ( $facts['form'] ?? null ) ) {
+			$way = AB_MCP_Put_Live_Way::place( $facts['popup'] ?? '' );
+			return AB_MCP_Sync_Popups::called_text( $name, $facts['popup'] ?? '' );
+		}
 		if ( '' !== $lock && isset( AB_MCP_Sync_Forms::PLUGINS[ $facts['form'] ?? '' ] ) ) {
 			return AB_MCP_Sync_Forms::plugin_text( $name, $facts['form'] );
 		}

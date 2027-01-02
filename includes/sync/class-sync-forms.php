@@ -205,17 +205,19 @@ final class AB_MCP_Sync_Forms {
 	 *
 	 * @param bool|null $open Whether it announced it; null where nobody asked it (a package of an assistant): the lines name no call then, and all else is read as this version does.
 	 * @param callable  $run  What reads.
+	 * @param string[]  $reads What it announced that it reads besides (AB_MCP_Sync_Order::READS); nobody else is sent that.
 	 * @return mixed What it gives.
 	 */
-	public static function for_order( $open, callable $run ) {
-		$was                           = array( self::$named, AB_MCP_Sync_Exclusions::$forms, AB_MCP_Sync_Types::$answers );
+	public static function for_order( $open, callable $run, array $reads = array() ) {
+		$was                           = array( self::$named, AB_MCP_Sync_Exclusions::$forms, AB_MCP_Sync_Types::$answers, AB_MCP_Sync_Exclusions::$reads );
 		self::$named                   = true === $open;
 		AB_MCP_Sync_Exclusions::$forms = false !== $open;
 		AB_MCP_Sync_Types::$answers    = true;
+		AB_MCP_Sync_Exclusions::$reads = true === $open ? $reads : array();
 		try {
 			return $run();
 		} finally {
-			list( self::$named, AB_MCP_Sync_Exclusions::$forms, AB_MCP_Sync_Types::$answers ) = $was;
+			list( self::$named, AB_MCP_Sync_Exclusions::$forms, AB_MCP_Sync_Types::$answers, AB_MCP_Sync_Exclusions::$reads ) = $was;
 		}
 	}
 
@@ -965,11 +967,11 @@ final class AB_MCP_Sync_Forms {
 	 * (AB_MCP_Transfer_Held::text()).
 	 *
 	 * @param string|true $why   What judged() says holds it.
-	 * @param int         $popup The number here of the popup that does not open, for the way to it (AB_MCP_Put_Live_Way); 0 where it is not known.
+	 * @param int|string  $popup The number here of the popup that does not open, for the way to it (AB_MCP_Put_Live_Way); of a popup that stays itself the place that loads it here (AB_MCP_Sync_Popups::places()); 0 where it is not known.
 	 * @return array{form:string,popup?:string}
 	 */
 	public static function facts( $why, $popup = 0 ) {
-		return array( 'form' => true === $why ? '1' : (string) $why ) + ( (int) $popup > 0 ? array( 'popup' => (string) (int) $popup ) : array() );
+		return array( 'form' => true === $why ? '1' : (string) $why ) + ( (int) $popup > 0 || false !== strpos( (string) $popup, ':' ) ? array( 'popup' => (string) $popup ) : array() );
 	}
 
 	/**

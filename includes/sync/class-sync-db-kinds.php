@@ -480,7 +480,7 @@ class AB_MCP_Sync_Kind_Post extends AB_MCP_Sync_Db_Kind {
 
 	/** @return string[] */
 	public function responsibility() {
-		return array( 'post_type:post', 'post_type:page', 'post_type:wp_block', 'post_type:wp_template', 'post_type:wp_template_part', 'post_type:wp_global_styles', 'post_type:wp_navigation', 'post_type:wpcf7_contact_form', 'post_type:wpforms', 'post_type:wp_font_family', 'post_type:wp_font_face', 'taxonomy:post_format', 'taxonomy:wp_theme', 'taxonomy:wp_template_part_area' );
+		return array( 'post_type:post', 'post_type:page', 'post_type:wp_block', 'post_type:wp_template', 'post_type:wp_template_part', 'post_type:wp_global_styles', 'post_type:wp_navigation', 'post_type:wpcf7_contact_form', 'post_type:wpforms', 'post_type:popup', 'post_type:popup_theme', 'post_type:wp_font_family', 'post_type:wp_font_face', 'taxonomy:post_format', 'taxonomy:wp_theme', 'taxonomy:wp_template_part_area' );
 	}
 
 	/**
@@ -552,6 +552,13 @@ class AB_MCP_Sync_Kind_Post extends AB_MCP_Sync_Db_Kind {
 	private static function with_before( array $object, $id, array $rows, array $source ) {
 		$meta = (array) $rows['meta'];
 		$type = (string) ( $rows['row']['post_type'] ?? '' );
+		if ( AB_MCP_Sync_Popups::is( $type ) ) {
+			// A popup read anew as both versions before read it, with what this one leaves out.
+			$read = static fn() => self::canonical_of( $id, (array) self::rows( $id ), $source );
+			$was  = array_filter( array( AB_MCP_Sync_Popups::as_before( $read ), AB_MCP_Sync_Forms::as_before( $read ) ), static fn( $one ): bool => is_array( $one ) && ! empty( $one['complete'] ) );
+			$was  = array_values( array_diff( array_unique( array_column( $was, 'hash' ) ), array( $object['hash'] ) ) );
+			return $object + ( array() === $was ? array() : array( 'before' => $was ) );
+		}
 		$keys = array_merge( AB_MCP_Sync_Exclusions::COMPARED_BEFORE, array( AB_MCP_Sync_Field_Refs::TEAM ) );
 		if ( array() === array_intersect( $keys, array_column( $meta, 'key' ) ) && ( '' === AB_MCP_Sync_Types::of( $type ) || array() === AB_MCP_Sync_Acf::fields( $meta, $type ) ) ) {
 			return $object;
@@ -597,17 +604,22 @@ class AB_MCP_Sync_Kind_Post extends AB_MCP_Sync_Db_Kind {
 	 * 1 of branch 8, A4).
 	 *
 	 * @param int $id Post id.
-	 * @return array{row:array|null,meta:array|null,tax:array|null}|null Null where the post is not there; a null member where its table could not be read.
+	 * @return array{row:array|null,meta:array|null,tax:array|null,old?:bool}|null Null where the post is not there; a null member where its table could not be read. Of a popup without what is each site's own, with old (AB_MCP_Sync_Popups::rows()).
 	 */
 	protected static function rows( $id ) {
 		$row = AB_MCP_Sync_Rows::post( (int) $id );
 		if ( false === $row ) {
 			return null;
 		}
+		$meta = AB_MCP_Sync_Rows::meta( 'post', (int) $id );
+		$tax  = AB_MCP_Sync_Rows::object_terms( (int) $id );
+		if ( null !== $meta && null !== $tax && AB_MCP_Sync_Popups::is( $row['post_type'] ?? null ) ) {
+			return array( 'row' => $row ) + AB_MCP_Sync_Popups::rows( $row['post_type'], $meta, $tax );
+		}
 		return array(
 			'row'  => $row,
-			'meta' => AB_MCP_Sync_Exclusions::without_counts( $row['post_type'] ?? '', AB_MCP_Sync_Rows::meta( 'post', (int) $id ) ),
-			'tax'  => AB_MCP_Sync_Rows::object_terms( (int) $id ),
+			'meta' => AB_MCP_Sync_Exclusions::without_counts( $row['post_type'] ?? '', $meta ),
+			'tax'  => $tax,
 		);
 	}
 
@@ -653,8 +665,8 @@ class AB_MCP_Sync_Kind_Post extends AB_MCP_Sync_Db_Kind {
 				$acc,
 				'post',
 				true,
-				static function ( $key, $raw, &$acc ) use ( $fields, $ctx ) {
-					return AB_MCP_Sync_Elementor::form( $key, $raw, $ctx, $acc ) ?? self::field_form( $key, $raw, $acc, $fields, $ctx );
+				static function ( $key, $raw, &$acc ) use ( $fields, $ctx, $row ) {
+					return AB_MCP_Sync_Popups::form( $row['post_type'], $key, $raw, $ctx, $acc ) ?? AB_MCP_Sync_Elementor::form( $key, $raw, $ctx, $acc ) ?? self::field_form( $key, $raw, $acc, $fields, $ctx );
 				},
 				static fn( $key, $raw ) => AB_MCP_Sync_Builder_Lock::unpacked( $row, $meta, $key, $raw )
 			),
@@ -686,7 +698,7 @@ class AB_MCP_Sync_Kind_Post extends AB_MCP_Sync_Db_Kind {
 		$used = AB_MCP_Sync_Elementor::used( $meta );
 		// The forms of other plugins it shows, each with its entry on this site.
 		$forms = AB_MCP_Sync_Forms::named( $of_form ? array() : array( $row['post_content'] ), $acc, 'post_content' );
-		return self::with_modified( AB_MCP_Sync_Canon::finish( 'post', (string) $id, $identity, $form, $acc ), $row ) + ( array() === $used ? array() : array( 'builder' => $used ) ) + ( array() === $forms ? array() : array( 'forms' => $forms ) ) + AB_MCP_Sync_Forms::quiet( $row, $meta );
+		return self::with_modified( AB_MCP_Sync_Canon::finish( 'post', (string) $id, $identity, $form, $acc ), $row ) + ( array() === $used ? array() : array( 'builder' => $used ) ) + ( array() === $forms ? array() : array( 'forms' => $forms ) ) + AB_MCP_Sync_Forms::quiet( $row, $meta ) + AB_MCP_Sync_Popups::said( $id, $row, $meta, ! empty( $rows['old'] ) );
 	}
 
 	/**
@@ -854,7 +866,7 @@ class AB_MCP_Sync_Kind_Post extends AB_MCP_Sync_Db_Kind {
 	public static function row_form( array $row, array $ctx, array &$acc, $parent = 'strong' ) {
 		$out = array();
 		foreach ( AB_MCP_Sync_Rows::POST_COLUMNS as $column ) {
-			if ( AB_MCP_Sync_Exclusions::column( 'posts', $column ) || ( AB_MCP_Sync_Forms::is( $row['post_type'] ) && in_array( $column, AB_MCP_Sync_Forms::TYPES[ $row['post_type'] ]['columns'], true ) ) ) {
+			if ( AB_MCP_Sync_Exclusions::column( 'posts', $column ) || ( AB_MCP_Sync_Forms::is( $row['post_type'] ) && in_array( $column, AB_MCP_Sync_Forms::TYPES[ $row['post_type'] ]['columns'], true ) ) || ( 'post_name' === $column && AB_MCP_Sync_Popups::is( $row['post_type'] ) ) ) {
 				continue;
 			}
 			$value = AB_MCP_Sync_Forms::seen( $row['post_type'], $column, $row[ $column ] );
