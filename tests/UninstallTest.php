@@ -93,6 +93,8 @@ final class UninstallTest extends TestCase {
 		'ab_mcp_rp_said_',
 		'ab_mcp_rp_ask_',
 		'ab_mcp_cache_left_',
+		// The word of the check before a staging copy (AB_MCP_Own_Copy_Asks::WORD), a transient of a minute; its rows go with those.
+		'ab_mcp_own_copy_word',
 		// The action at which another plugin registers its packer for the purposes of a package
 		// (AB_MCP_Sync_Packers::ACTION, part 8.2a of the move); nothing stored.
 		'ab_mcp_sync_packers',

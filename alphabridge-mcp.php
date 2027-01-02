@@ -227,6 +227,10 @@ add_action( 'deleted_theme', array( 'AB_MCP_Sync_Gone', 'deleted_unit' ), 10, 2 
 // staging site that asks back (AB_MCP_Sync_Pickup::serve()).
 require_once AB_MCP_DIR . 'includes/sync/class-sync-pickup.php';
 add_filter( 'rest_pre_dispatch', array( 'AB_MCP_Sync_Pickup', 'serve' ), 10, 3 );
+// A staging copy this site makes of itself: the check before it asks whether
+// this site answers three requests at a time (AB_MCP_Own_Copy_Asks::serve()).
+require_once AB_MCP_DIR . 'includes/copy/class-own-copy-asks.php';
+add_filter( 'rest_pre_dispatch', array( 'AB_MCP_Own_Copy_Asks', 'serve' ), 10, 3 );
 // «Staging first» (free since 4.15.0): the pre-check of a write on a site
 // that counts as the production site, in run_tool(), and its setting.
 require_once AB_MCP_DIR . 'includes/class-staging-gate.php';
