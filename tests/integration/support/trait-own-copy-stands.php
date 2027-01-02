@@ -111,7 +111,7 @@ trait OwnCopyStands {
 					self::assertSame( '', Config::open( $order ) );
 				}
 				return $said;
-			}, 'open' => $done ) );
+			}, 'state' => $done, 'open' => $done ) );
 			self::assertSame( array( 'state' => 'done', 'code' => '' ), $said );
 		} else {
 			$file = self::folder( '/wp-config.php' );

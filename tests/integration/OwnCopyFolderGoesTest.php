@@ -98,7 +98,7 @@ final class OwnCopyFolderGoesTest extends TestCase {
 		$done = static fn(): array => array( 'done' => true, 'at' => array(), 'code' => '' );
 		$open = static fn( array $order ): array => array( 'done' => true, 'at' => array(), 'code' => Config::open( $order ) );
 		for ( $n = 0, $said = array( 'state' => 'running' ); 'running' === $said['state'] && $n < 20; $n++ ) {
-			$said = Copy::go_on( Copy::state()['id'], array( 'files' => $files ?? $done, 'report' => $done, 'open' => $open ), 0 );
+			$said = Copy::go_on( Copy::state()['id'], array( 'files' => $files ?? $done, 'report' => $done, 'state' => $done, 'open' => $open ), 0 );
 		}
 		self::assertSame( array( 'state' => 'done', 'code' => '' ), $said );
 	}
