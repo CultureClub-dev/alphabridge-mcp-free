@@ -1591,7 +1591,7 @@ final class AB_MCP_Sync_Pickup {
 		if ( 'plugin_settings' === $kind && is_array( $locks ) && array( 'plugin_settings:stays' ) === array_column( $locks, 'key' ) ) {
 			return true;
 		}
-		// A category of a type of its own is never written, and has a pair so that the entries find it (AB_MCP_Sync_Types).
+		// A category of a type of its own that does not go has a pair all the same, so that the entries find it (AB_MCP_Sync_Types).
 		if ( 'term' === $kind && is_array( $locks ) && array( 'taxonomy:*' ) === array_column( $locks, 'key' ) ) {
 			return true;
 		}

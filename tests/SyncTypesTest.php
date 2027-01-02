@@ -25,6 +25,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 
+require_once __DIR__ . '/answer-way-stubs.php';
 require_once dirname( __DIR__ ) . '/includes/sync/class-sync-kinds.php';
 
 final class SyncTypesTest extends TestCase {
@@ -35,7 +36,7 @@ final class SyncTypesTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
-		unset( $GLOBALS['ab_test_viewable'] );
+		unset( $GLOBALS['ab_test_viewable'], $GLOBALS['ab_test_way']['taxonomies'] );
 		AB_MCP_Sync_Types::$answers     = false;
 		AB_MCP_Sync_Exclusions::$forms = true;
 		self::seen( array() );
@@ -43,8 +44,8 @@ final class SyncTypesTest extends TestCase {
 	}
 
 	/** Who registered which type: its name and the folder of the plugin for each time. */
-	private static function seen( array $types ): void {
-		( new ReflectionProperty( AB_MCP_Sync_Types::class, 'seen' ) )->setValue( null, array( 'type' => $types ) );
+	private static function seen( array $types, array $taxonomies = array() ): void {
+		( new ReflectionProperty( AB_MCP_Sync_Types::class, 'seen' ) )->setValue( null, array( 'type' => $types, 'taxonomy' => $taxonomies ) );
 		$GLOBALS['ab_test_viewable'] = array_keys( $types );
 	}
 
@@ -104,7 +105,8 @@ final class SyncTypesTest extends TestCase {
 	 * Prüft: a line of the copy keeps its state where the type goes here as of
 	 * the same plugin; of another plugin, or where it does not go here, it has
 	 * the lock of every other type, once, and the name this site gives it. A
-	 * page and a category are left as they are.
+	 * page and a category of posts are left as they are; a term of a taxonomy of
+	 * this kind goes only with the plugin that has it here (categories()).
 	 * Sonst: the fields of one plugin lie under the type of another.
 	 */
 	public function testALineOfTheCopyGoesOnlyWithTheSamePlugin(): void {
@@ -116,9 +118,38 @@ final class SyncTypesTest extends TestCase {
 		self::assertSame( $line( 'portfolio', 'portfolio-post-type', array( $lock ) ), AB_MCP_Sync_Types::received( $line( 'portfolio', 'visual-portfolio' ) ) );
 		self::assertSame( $line( 'referenz', '', array( $lock ) ), AB_MCP_Sync_Types::received( $line( 'referenz', 'custom-post-type-ui' ) ) );
 		self::assertSame( $line( 'inserat', '', array( $lock ) ), AB_MCP_Sync_Types::received( $line( 'inserat', '', array( $lock ) ) ) );
-		foreach ( array( $line( 'page', '' ), array( 'kind' => 'term', 'identity' => array( 'taxonomy' => 'branche' ) ) ) as $other ) {
+		foreach ( array( $line( 'page', '' ), array( 'kind' => 'term', 'identity' => array( 'taxonomy' => 'category' ) ) ) as $other ) {
 			self::assertSame( $other, AB_MCP_Sync_Types::received( $other ) );
 		}
+	}
+
+	/** Lines of terms of the copy, each with its taxonomy, the plugin it says and its locks, and whether it goes here. */
+	public static function categories(): array {
+		return array(
+			'of the plugin that has it here'  => array( 'portfolio_category', 'portfolio-post-type', array(), true ),
+			'of another plugin'               => array( 'portfolio_category', 'visual-portfolio', array(), false ),
+			'of a copy that says no plugin'   => array( 'portfolio_category', null, array(), false ),
+			'of a version before, locked'     => array( 'portfolio_category', null, array( 'taxonomy:*' ), false ),
+			'of a taxonomy this site has not' => array( 'branche', 'custom-post-type-ui', array(), false ),
+		);
+	}
+
+	/**
+	 * Prüft: a term of the copy goes where the same plugin has its taxonomy on
+	 * both sites, and has the lock of every other taxonomy otherwise, once.
+	 * Sonst: the category of one plugin is made under the one of another.
+	 */
+	#[DataProvider( 'categories' )]
+	public function testATermOfTheCopyGoesOnlyWithTheSamePlugin( string $taxonomy, ?string $plugin, array $locks, bool $goes ): void {
+		$GLOBALS['ab_test_way']['taxonomies'] = array( 'portfolio_category' => (object) array( 'object_type' => array( 'portfolio' ) ) );
+		self::seen( array( 'portfolio' => array( 'portfolio-post-type' ) ), array( 'portfolio_category' => array( 'portfolio-post-type' ) ) );
+		$lock = AB_MCP_Sync_Types::lock( 'taxonomy:*' ) + array( 'at' => 'type' );
+		$line = array( 'kind' => 'term', 'identity' => array( 'slug' => 'holz', 'taxonomy' => $taxonomy ) + ( null === $plugin ? array() : array( 'theme' => $plugin ) ), 'locks' => array() === $locks ? array() : array( $lock ) );
+		self::assertSame( array( 'locks' => $goes ? array() : array( $lock ) ) + $line, array( 'locks' => AB_MCP_Sync_Types::received( $line )['locks'] ) + $line );
+		self::assertSame( array( 'portfolio_category' === $taxonomy ? array( 'taxonomy:portfolio_category', 'term' ) : array( 'taxonomy:*', null ), 'taxonomy:category' ), array( array_values( array_intersect_key( AB_MCP_Sync_Kinds::taxonomy( $taxonomy ), array( 'key' => true, 'kind' => true ) ) ), AB_MCP_Sync_Kinds::taxonomy( 'category' )['key'] ) );
+		// This site by itself: no writer says that it writes them.
+		AB_MCP_Sync_Types::$answers = false;
+		self::assertNull( AB_MCP_Sync_Kinds::taxonomy( $taxonomy )['kind'] );
 	}
 
 	/**

@@ -78,8 +78,8 @@ final class AB_MCP_Sync_Single {
 	/**
 	 * The kinds that go with a piece where the same run creates them (case
 	 * 0, with), by kind and subtype, a fixed list (1E, Thomas «2a» of
-	 * 13.12.2026): images whole, a category and a tag, a synced pattern;
-	 * none by a filter, and only where a writer of this site writes them
+	 * 13.12.2026): images whole, a category and a tag (of a type of its own as
+	 * well, listed()), a synced pattern; none by a filter, and only where a writer of this site writes them
 	 * (case 0 says so). Each other taxonomy or type of post judges as before.
 	 */
 	const GOES_WITH = array(
@@ -178,7 +178,7 @@ final class AB_MCP_Sync_Single {
 	 */
 	public static function listed( $kind, $subtype ) {
 		$list = self::GOES_WITH[ (string) $kind ] ?? false;
-		return true === $list || ( is_array( $list ) && in_array( (string) $subtype, $list, true ) );
+		return true === $list || ( is_array( $list ) && in_array( (string) $subtype, $list, true ) ) || ( 'term' === $kind && AB_MCP_Sync_Types::terms( $subtype ) );
 	}
 
 	/**

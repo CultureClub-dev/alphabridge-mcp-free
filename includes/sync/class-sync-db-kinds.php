@@ -1084,6 +1084,11 @@ class AB_MCP_Sync_Kind_Term extends AB_MCP_Sync_Db_Kind {
 		if ( '' !== $language ) {
 			$identity['language'] = null === $language ? '?' : (string) $language;
 		}
+		// The plugin of its taxonomy, as the identity of an entry names that of its type: only to the site that asks, as an older one refuses a field it does not know.
+		$plugin = 'term' === $this->kind() && AB_MCP_Sync_Types::$answers ? AB_MCP_Sync_Types::taxonomy_of( $row['taxonomy'] ) : '';
+		if ( '' !== $plugin ) {
+			$identity['theme'] = $plugin;
+		}
 		return AB_MCP_Sync_Canon::finish( $this->kind(), (string) $row['term_id'], $identity, $form, $acc );
 	}
 
