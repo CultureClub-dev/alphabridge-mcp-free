@@ -32,14 +32,14 @@
  * this site took from the copy, in at from the moment it has it, so that
  * whoever removes the copy ends exactly this pair. The secret is no row the
  * tables bring along: it goes by itself (AB_MCP_Own_Copy_Db::put_secret()),
- * and only to a copy that can still report. The copy reports at the end of any
- * of its requests, and behind its guard only this site makes one (calls()): at
- * most one in GAP seconds, which is longer than the copy waits between two
- * tries, and at most TRIES. This site waits a moment for the answer and ends its
- * own request, as on a server with two processes the report of the copy needs
- * one of them. Before the first one it finds out which addresses the copy has
- * (AB_MCP_Own_Copy_Addresses); the secret goes after that, so that no answer
- * to it waits for a report. Codes:
+ * within the database, and only to a copy that can still report. The copy
+ * reports at the end of any of its requests, and behind its guard only this
+ * site makes one (calls()): at most one in GAP seconds, which is longer than
+ * the copy waits between two tries, and at most TRIES. This site waits a moment
+ * for the answer and ends its own request, as on a server with two processes
+ * the report of the copy needs one of them. Before the first one it finds out
+ * which addresses the copy has (AB_MCP_Own_Copy_Addresses); the secret goes
+ * after that, so that no answer to it waits for a report. Codes:
  *  - used: this site took a key from the copy that it does not have, as its
  *    request ended in between; no report counts any more;
  *  - withdrawn: this site waits for another copy or none, or has another pair;
@@ -52,12 +52,14 @@
  *
  * OPEN. As long as the guard stands, this site asks with its key, and the copy
  * answers as it will answer a visitor without the guard: with the page of the
- * preview protection, and, where WordPress loads no plugin, with its refusal of
- * the REST API. Only after both the guard goes. So wherever a request ends,
- * before that the guard keeps everybody out and after it the protection does,
- * and nothing has to be put back. Then a visitor is asked for, as a server may
- * keep the old file for a while. guard: one of the three did not come in TRIES
- * requests.
+ * preview protection, and with its refusal of the REST API, where the plugins
+ * load and where WordPress loads none. Only after all three the guard goes. So
+ * wherever a request ends, before that the guard keeps everybody out and after
+ * it the protection does, and nothing has to be put back. Then a visitor is
+ * asked for, as a server may keep the old file for a while. Each answer has the
+ * sign of this order, as one of an earlier copy at this address proves nothing.
+ * guard: one of the four did not come in TRIES requests. The pair is asked for
+ * each time, also where the guard is gone already (withdrawn).
  *
  * @package AlphaBridge_MCP
  */
@@ -128,6 +130,7 @@ final class AB_MCP_Own_Copy_Arrive {
 		if ( null !== $now && ( 0 !== $now[0] || null !== $now[2] ) ) {
 			$at['ran'] = true;
 		}
+		$row = $now[2] ?? $row;
 		return null !== $now && 0 !== $now[0] ? self::says( '', $at ) : self::prepares_again( $at, null === $row ? -1 : AB_MCP_Sync_Start::at( $row ) );
 	}
 
@@ -159,7 +162,7 @@ final class AB_MCP_Own_Copy_Arrive {
 	 * TRIES requests, and not before the lock of one that died has run out.
 	 *
 	 * @param array $at    Where the order stands.
-	 * @param int   $place How far the reading was as this request began; -1 for none.
+	 * @param int   $place How far the reading is now; -1 for none.
 	 * @return array{done:bool,at:array,code:string}
 	 */
 	private static function prepares_again( array $at, $place ) {
@@ -234,7 +237,7 @@ final class AB_MCP_Own_Copy_Arrive {
 			return self::says( $said['code'], $said['at'] + $at );
 		}
 		if ( ! $is['role'] && ! $is['waits'] && $is['marked'] && '' === $is['key_id'] ) {
-			$code = self::hands_over( $ours, $db );
+			$code = $db->put_secret( AB_MCP_Sync_Copy::OPTION_SECRET, $ours );
 			if ( '' !== $code ) {
 				return self::says( $code, $at );
 			}
@@ -331,21 +334,6 @@ final class AB_MCP_Own_Copy_Arrive {
 			&& in_array( $line[0], explode( "\n", $text ), true );
 	}
 
-	/**
-	 * The secret of the preparation of this order goes to the copy.
-	 *
-	 * @param string             $ours The state that preparation names.
-	 * @param AB_MCP_Own_Copy_Db $db   The tables of the copy.
-	 * @return string Code.
-	 */
-	private static function hands_over( $ours, AB_MCP_Own_Copy_Db $db ) {
-		$raw = AB_MCP_Sync_Order::row_read( AB_MCP_Sync_Copy::OPTION_SECRET );
-		if ( ! is_string( $raw ) ) {
-			return 'waits';
-		}
-		return ( self::read( $raw )['start'] ?? null ) === $ours ? $db->put_secret( AB_MCP_Sync_Copy::OPTION_SECRET, $raw ) : 'withdrawn';
-	}
-
 	/* ------------------------------------------------------------- open */
 
 	/**
@@ -362,12 +350,12 @@ final class AB_MCP_Own_Copy_Arrive {
 		if ( null === $shut ) {
 			return self::says( 'not_ours', $at );
 		}
+		$is = self::is_partner( $order );
+		if ( true !== $is ) {
+			return self::says( null === $is ? 'waits' : 'withdrawn', $at );
+		}
 		if ( $shut ) {
-			$is = self::is_partner( $order );
-			if ( true !== $is ) {
-				return self::says( null === $is ? 'waits' : 'withdrawn', $at );
-			}
-			if ( ! self::shows_the_door( $order, true ) || ! self::refuses_rest( $order ) ) {
+			if ( ! self::shows_the_door( $order, true ) || ! self::refuses_rest( $order, '/index.php' ) || ! self::refuses_rest( $order, '/wp-activate.php' ) ) {
 				return self::opens_again( $at );
 			}
 			$code = AB_MCP_Own_Copy_Config::open( $order );
@@ -388,22 +376,34 @@ final class AB_MCP_Own_Copy_Arrive {
 	 * @return bool
 	 */
 	private static function shows_the_door( array $order, $key ) {
-		$said = AB_MCP_Own_Copy_Addresses::ask( $order, '/index.php', AB_MCP_Own_Copy_Addresses::TIMEOUT, $key );
-		return 401 === (int) wp_remote_retrieve_response_code( $said ) && AB_MCP_Preview_Protection::MARK === wp_remote_retrieve_header( $said, AB_MCP_Preview_Protection::MARK_HEADER );
+		return AB_MCP_Preview_Protection::MARK === wp_remote_retrieve_header( self::refused( $order, '/index.php', $key ), AB_MCP_Preview_Protection::MARK_HEADER );
 	}
 
 	/**
-	 * Whether the copy refuses the REST API where WordPress loads no plugin,
-	 * only what lies in the mu-plugins: in exactly its words, as an error of the
-	 * server proves nothing.
+	 * Whether the copy refuses the REST API: in exactly the words of the
+	 * preview protection, as an error of the server proves nothing.
 	 *
-	 * @param array $order Order.
+	 * @param array  $order  Order.
+	 * @param string $script /index.php, or /wp-activate.php, where WordPress
+	 *                       loads only what lies in the mu-plugins.
 	 * @return bool
 	 */
-	private static function refuses_rest( array $order ) {
-		$said = AB_MCP_Own_Copy_Addresses::ask( $order, '/wp-activate.php?rest_route=/wp/v2/posts' );
-		$says = json_decode( (string) wp_remote_retrieve_body( $said ), true );
-		return 401 === (int) wp_remote_retrieve_response_code( $said ) && is_array( $says ) && 'ab_mcp_preview_protected' === ( $says['code'] ?? null );
+	private static function refuses_rest( array $order, $script ) {
+		$says = json_decode( (string) wp_remote_retrieve_body( self::refused( $order, $script . '?rest_route=/wp/v2/posts', true ) ), true );
+		return is_array( $says ) && 'ab_mcp_preview_protected' === ( $says['code'] ?? null );
+	}
+
+	/**
+	 * What this copy, and no other one, answers with 401.
+	 *
+	 * @param array  $order Order.
+	 * @param string $path  What stands behind its address.
+	 * @param bool   $key   As shows_the_door().
+	 * @return array Empty for any other answer.
+	 */
+	private static function refused( array $order, $path, $key ) {
+		$said = AB_MCP_Own_Copy_Addresses::ask( $order, $path, AB_MCP_Own_Copy_Addresses::TIMEOUT, $key );
+		return 401 === (int) wp_remote_retrieve_response_code( $said ) && AB_MCP_Own_Copy_Config::sign( $order ) === wp_remote_retrieve_header( $said, AB_MCP_Own_Copy_Config::SIGN ) ? $said : array();
 	}
 
 	/**

@@ -23,6 +23,7 @@ use AB_MCP_Own_Copy as Copy;
 use AB_MCP_Own_Copy_Arrive as Arrive;
 use AB_MCP_Own_Copy_Config as Config;
 use AB_MCP_Own_Copy_Db as Db;
+use AB_MCP_Own_Copy_Files as Files;
 use AB_MCP_Own_Copy_Rows as Rows;
 use AB_MCP_Own_Copy_Tables as Tables;
 use AB_MCP_Preview_Protection as Preview;
@@ -42,6 +43,7 @@ use WP_Error;
 
 require_once __DIR__ . '/support/trait-own-copy-stands.php';
 require_once AB_MCP_DIR . 'includes/copy/class-own-copy-arrive.php';
+require_once AB_MCP_DIR . 'includes/copy/class-own-copy-files.php';
 require_once AB_MCP_DIR . 'includes/sync/class-sync-start.php';
 
 final class OwnCopyArriveTest extends TestCase {
@@ -64,6 +66,9 @@ final class OwnCopyArriveTest extends TestCase {
 
 	/** What a visitor may ask for, and where WordPress loads no plugin. */
 	private const PAGES = array( '/index.php', '/index.php?rest_route=/wp/v2/posts', '/wp-activate.php?rest_route=/wp/v2/posts' );
+
+	/** Where a person who is not logged in is led to the login. */
+	private const ADMIN = array( '/wp-admin/', '/wp-admin/index.php' );
 
 	/** @var callable|null What answers in the place of the copy, by address and arguments; null from it: the copy. */
 	private $says = null;
@@ -403,6 +408,23 @@ final class OwnCopyArriveTest extends TestCase {
 		$this->to( 'tables' );
 	}
 
+	/** Somebody else's lock was waited for, longer and more often than a preparation that stands still may; then one begins that takes several requests. */
+	public function testAPreparationThatBeginsAfterALongWaitGoesOn(): void {
+		self::click();
+		self::assertSame( 'waits', $this->turn() );
+		self::held( Start::OPTION_LOCK, 90 );
+		for ( $n = 0; $n < 7; $n++ ) {
+			self::assertSame( 'waits', $this->turn(), (string) $n );
+		}
+		self::later();
+		self::held( Start::OPTION_LOCK, -1 );
+		self::slow_noting();
+		self::assertSame( array( 'waits', 'waits' ), array( $this->turn(), $this->turn() ) );
+		self::assertIsArray( self::row( Start::OPTION_TAKING ), 'it is on its way' );
+		Start::$clock = null;
+		$this->to( 'tables' );
+	}
+
 	/** The reading of the state gets no further, whatever asks for it. */
 	public function testAPreparationThatNeverGetsFurtherComesToAnEnd(): void {
 		self::click();
@@ -529,24 +551,32 @@ final class OwnCopyArriveTest extends TestCase {
 		self::click();
 		$this->to( 'report' );
 		$secret = self::row( Sync::OPTION_SECRET )['secret'];
+		$forms  = array( $secret, bin2hex( $secret ), bin2hex( bin2hex( $secret ) ), base64_encode( $secret ) );
 		$broken = 0;
-		$breaks = static function ( $sql ) use ( &$broken ) {
+		$seen   = false;
+		$fails  = true;
+		$breaks = static function ( $sql ) use ( &$broken, &$seen, &$fails, $forms ) {
+			foreach ( $forms as $form ) {
+				$seen = $seen || false !== stripos( (string) $sql, $form );
+			}
 			if ( 1 === preg_match( '/^PREPARE .*INSERT IGNORE/s', (string) $sql ) ) {
 				++$broken;
-				return str_replace( ' VALUES ', ' VALUE IT_FAILS ', (string) $sql );
+				return $fails ? str_replace( 'INSERT IGNORE INTO', 'INSERT IGNORE INTO IT_FAILS', (string) $sql ) : $sql;
 			}
 			return $sql;
 		};
 		$kept   = count( (array) $EZSQL_ERROR );
 		add_filter( 'query', $breaks );
 		$code = $this->turn();
-		remove_filter( 'query', $breaks );
-		self::assertSame( array( 'write', 1, $kept ), array( $code, $broken, count( (array) $EZSQL_ERROR ) ) );
-		$text = serialize( array( $EZSQL_ERROR, $wpdb->last_query, $wpdb->last_error, $wpdb->func_call, Copy::state() ) );
-		foreach ( array( $secret, bin2hex( $secret ), bin2hex( bin2hex( $secret ) ) ) as $n => $form ) {
+		self::assertSame( array( 'write', 1 ), array( $code, $broken ) );
+		$text = serialize( array( array_slice( (array) $EZSQL_ERROR, $kept ), $wpdb->last_query, $wpdb->last_error, $wpdb->func_call, Copy::state() ) );
+		foreach ( $forms as $n => $form ) {
 			self::assertFalse( false !== stripos( $text, $form ), (string) $n );
 		}
-		self::assertSame( 'waits', $this->turn() );
+		$fails = false;
+		$code  = $this->turn();
+		remove_filter( 'query', $breaks );
+		self::assertSame( array( 'waits', 2, false ), array( $code, $broken, $seen ), 'whoever sees every statement sees no secret' );
 		self::assertSame( self::preparation(), self::preparation( 'abs1_' ) );
 	}
 
@@ -784,18 +814,25 @@ final class OwnCopyArriveTest extends TestCase {
 		self::assertSame( self::LIVE . "/staging\n", file_get_contents( $emptied ), 'an emptied cache would have been noted' );
 	}
 
-	/** A visitor comes after every piece of the copy; it runs in this process, so none is missed. */
+	/** Visitors come after every piece of the copy, with the files of this site, and each by itself until all of wp-admin that a visitor can ask for is there; it runs in this process, so none is missed. */
 	public function testWhoeverComesMeanwhileNeverComesIn(): void {
 		self::click();
 		$doors = array();
 		$with  = array();
-		foreach ( $this->workers() as $step => $worker ) {
-			$with[ $step ] = function ( array $order, float $until ) use ( $step, $worker, &$doors ): array {
-				$said = $worker( $order, 'rows' === $step ? 0.0 : $until );
-				if ( is_file( self::folder( '/wp-config.php' ) ) ) {
-					foreach ( is_dir( self::folder( '/wp-includes' ) ) ? self::visits() : array( self::ask( '/wp-config.php' )['status'] ) as $status ) {
-						$doors[ $status ][] = $step;
+		foreach ( array( 'files' => array( Files::class, 'run' ) ) + $this->workers() as $step => $worker ) {
+			$with[ $step ] = static function ( array $order, float $until ) use ( $step, $worker, &$doors ): array {
+				$one  = 'rows' === $step || ( 'files' === $step && ! is_dir( self::folder( '/wp-admin/css' ) ) );
+				$said = $worker( $order, $one ? 0.0 : $until );
+				clearstatcache();
+				foreach ( array_merge( array( '/wp-config.php' ), self::PAGES, self::ADMIN ) as $page ) {
+					$file = explode( '?', $page )[0];
+					// Until its file is there, this is an address of this site. The file with the guard is a page only as long as that stands.
+					if ( ! is_file( self::folder( '/' === substr( $file, -1 ) ? $file . 'index.php' : $file ) ) || ( '/wp-config.php' === $page && 'open' === $step ) ) {
+						continue;
 					}
+					$is     = self::ask( $page );
+					$status = in_array( $page, self::ADMIN, true ) && 302 === $is['status'] && 0 === strpos( $is['headers']['location'] ?? '', self::LIVE . '/staging/wp-login.php' ) ? 'login' : $is['status'];
+					$doors[ $status ][ $step ][ $page ] = true;
 				}
 				return $said;
 			};
@@ -805,10 +842,11 @@ final class OwnCopyArriveTest extends TestCase {
 			usleep( 100000 );
 		}
 		self::assertSame( 'done', Copy::state()['state'] );
-		self::assertSame( array( 401, 503 ), self::sorted( array_keys( $doors ) ), (string) wp_json_encode( array_map( 'array_unique', $doors ) ) );
-		self::assertSame( array( 'config', 'files', 'report' ), self::sorted( array_values( array_unique( $doors[503] ) ) ) );
-		self::assertSame( array( 'open' ), array_values( array_unique( $doors[401] ) ) );
-		self::assertSame( array( 401, 401, 401 ), self::visits() );
+		self::assertSame( array(), array_diff_key( $doors, array( 401 => 0, 503 => 0, 'login' => 0 ) ), (string) wp_json_encode( $doors ) );
+		self::assertSame( array( 'config', 'files', 'report' ), self::sorted( array_keys( $doors[503] ) ) );
+		self::assertSame( array_merge( array( '/wp-config.php' ), self::PAGES, self::ADMIN ), array_keys( $doors[503]['report'] ) );
+		self::assertSame( array( 'open' => array_fill_keys( self::PAGES, true ) ), $doors[401] );
+		self::assertSame( array( 'open' => array_fill_keys( self::ADMIN, true ) ), $doors['login'] );
 	}
 
 	/* ------------------------------------------- the request to the copy */
@@ -833,8 +871,8 @@ final class OwnCopyArriveTest extends TestCase {
 	}
 
 	/** An answer that did not come from the copy. */
-	private static function an_answer( int $status, array $headers = array() ): array {
-		return array( 'headers' => $headers, 'body' => '', 'response' => array( 'code' => $status, 'message' => '' ), 'cookies' => array(), 'filename' => null );
+	private static function an_answer( int $status, array $headers = array(), string $body = '' ): array {
+		return array( 'headers' => $headers, 'body' => $body, 'response' => array( 'code' => $status, 'message' => '' ), 'cookies' => array(), 'filename' => null );
 	}
 
 	/** An answer of the server alone says nothing of the key, and the next request goes as if nothing had been. */
@@ -959,7 +997,8 @@ final class OwnCopyArriveTest extends TestCase {
 			'the page is there for everybody' => array( 'if ( ! isset( $_GET["rest_route"] ) ) { exit( "Hello" ); }' ),
 			'an error of the server'          => array( 'http_response_code( 500 ); exit;' ),
 			'the door of somebody else'       => array( 'http_response_code( 401 ); exit;' ),
-			'only the REST API is open'       => array( 'if ( false !== strpos( $_SERVER["SCRIPT_NAME"], "wp-activate" ) ) { header( "Content-Type: application/json" ); exit( "[]" ); }' ),
+			'only the REST API is open, where the plugins load' => array( 'if ( "/wp/v2/posts" === ( $_GET["rest_route"] ?? "" ) && false === strpos( $_SERVER["SCRIPT_NAME"], "wp-activate" ) ) { header( "Content-Type: application/json" ); exit( "[]" ); }' ),
+			'only the REST API is open, where no plugin loads' => array( 'if ( false !== strpos( $_SERVER["SCRIPT_NAME"], "wp-activate" ) ) { header( "Content-Type: application/json" ); exit( "[]" ); }' ),
 			'the REST API gives an error'     => array( 'if ( false !== strpos( $_SERVER["SCRIPT_NAME"], "wp-activate" ) ) { http_response_code( 401 ); header( "Content-Type: application/json" ); exit( "{\"code\":\"rest_forbidden\"}" ); }' ),
 		);
 	}
@@ -975,6 +1014,22 @@ final class OwnCopyArriveTest extends TestCase {
 		self::assertSame( array( 'open', array( 503, 503, 503 ) ), array( Copy::state()['step'], self::visits() ) );
 		unlink( $file );
 		self::assertSame( array( 'done', array( 401, 401, 401 ) ), array( $this->turn(), self::visits() ) );
+	}
+
+	/** A right answer that is not one of this copy proves nothing: one this site kept of an earlier copy at the same address. */
+	public function testAnAnswerOfAnotherCopyOpensNothingAndEndsNothing(): void {
+		$this->at_open();
+		$bytes      = file_get_contents( self::folder( '/wp-config.php' ) );
+		$kept       = self::an_answer( 401, array( Preview::MARK_HEADER => Preview::MARK ), '{"code":"ab_mcp_preview_protected"}' );
+		$this->says = static fn(): array => $kept;
+		self::assertSame( array( 'waits', 'waits', 'waits', 'waits', 'guard' ), array( $this->turn(), $this->turn(), $this->turn(), $this->turn(), $this->turn() ) );
+		self::assertTrue( $bytes === file_get_contents( self::folder( '/wp-config.php' ) ), 'byte for byte' );
+		self::assertSame( array( 503, 503, 503 ), self::visits() );
+		// The copy has shown it; what a visitor gets is one of the earlier copy still.
+		$this->says = static fn( string $url, array $args ): ?array => isset( $args['headers'][ Config::HEADER ] ) ? null : $kept;
+		self::assertSame( array( 'waits', array( 401, 401, 401 ) ), array( $this->turn(), self::visits() ) );
+		$this->says = null;
+		self::assertSame( 'done', $this->turn() );
 	}
 
 	/** The pair was ended on this site meanwhile: no copy of somebody else gets open. */
@@ -997,6 +1052,28 @@ final class OwnCopyArriveTest extends TestCase {
 		self::assertSame( array( 'expired', array( 401, 401, 401 ) ), array( $this->turn(), self::visits() ) );
 		self::put( static fn( array $is ): array => array( 'until' => $order['until'] ) + $is );
 		self::assertSame( 'done', $this->turn() );
+	}
+
+	/** After that the pair of this site does not read for a moment, and then is another one. */
+	public function testACopyThatIsOpenAndNotThePartnerOfThisSiteAnyMoreIsNeverDone(): void {
+		$order = $this->at_open();
+		$this->turn( array( 'open' => static function ( array $order ): array {
+			self::assertSame( '', Config::open( $order ) );
+			throw new RuntimeException( 'The request ends.' );
+		} ) );
+		self::assertSame( array( 'error', array( 401, 401, 401 ) ), array( Copy::state()['code'], self::visits() ) );
+		$fails = static fn( $sql ) => 0 === strpos( (string) $sql, 'SELECT' ) && false !== strpos( (string) $sql, "'ab_mcp_sync_anchor'" ) ? 'SELECT it_fails' : $sql;
+		add_filter( 'query', $fails );
+		$quiet = $GLOBALS['wpdb']->suppress_errors( true );
+		try {
+			self::assertSame( 'waits', $this->turn() );
+		} finally {
+			$GLOBALS['wpdb']->suppress_errors( $quiet );
+			remove_filter( 'query', $fails );
+		}
+		self::assertIsArray( AB_MCP_Staging::save( 'production', 'https://other.example.org', 'staging', self::admin(), 'form' ) );
+		self::assertSame( array( 'withdrawn', 'withdrawn', 'open' ), array( $this->turn(), $this->turn(), Copy::state()['step'] ) );
+		self::assertSame( $order['id'], Copy::state()['id'] );
 	}
 
 	/** A server that keeps the file with the guard for a while still shuts a visitor out. */

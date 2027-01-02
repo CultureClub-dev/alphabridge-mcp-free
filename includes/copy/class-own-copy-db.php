@@ -358,47 +358,29 @@ final class AB_MCP_Own_Copy_Db {
 	}
 
 	/**
-	 * Put a secret into the options of the copy, where it has no row of that
-	 * name; one that is there stays. Afterwards nothing wpdb keeps of its
-	 * queries and errors has it, as with AB_MCP_Sync_Key::store_secret(): not
-	 * what it says of the last one, not its list under SAVEQUERIES, and not
-	 * what print_error() adds to $EZSQL_ERROR, with errors suppressed too.
+	 * Hand a secret of this site to the copy: its row goes from the options of
+	 * this site to those of the copy within the database, so no statement has
+	 * it, and nothing that sees or notes statements. Only while the row names
+	 * what it belongs to; one of that name the copy has already stays.
 	 *
-	 * @param string $name  Name.
-	 * @param string $value The bytes of the row.
-	 * @return string Code.
+	 * @param string $name  The name of the row.
+	 * @param string $names What its value has to name, which is no secret.
+	 * @return string Code; '' also where no row went.
 	 */
-	public function put_secret( $name, $value ) {
+	public function put_secret( $name, $names ) {
 		global $wpdb;
-		$table  = $this->prefix . 'options';
-		$values = array_map(
-			static function ( $one ) {
-				return self::literal(
-					array(
-						'charset' => 'utf8mb4',
-						'number'  => false,
-					),
-					$one
-				);
-			},
-			array( $name, $value, function_exists( 'wp_autoload_values_to_autoload' ) ? 'off' : 'no' )
+		$table = $this->prefix . 'options';
+		return $this->write(
+			$wpdb->prepare(
+				'INSERT IGNORE INTO ' . self::quoted( $table ) . ' ( option_name, option_value, autoload ) SELECT option_name, option_value, %s FROM ' . self::quoted( $wpdb->options ) . ' WHERE option_name = %s AND INSTR( option_value, %s ) > 0', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- two names of tables.
+				function_exists( 'wp_autoload_values_to_autoload' ) ? 'off' : 'no',
+				$name,
+				$names
+			),
+			$table,
+			'write',
+			$this->id
 		);
-		$errors = count( (array) ( $GLOBALS['EZSQL_ERROR'] ?? array() ) );
-		$logged = count( (array) $wpdb->queries );
-		try {
-			return $this->write( 'INSERT IGNORE INTO ' . self::quoted( $table ) . ' ( option_name, option_value, autoload ) VALUES ( ' . implode( ', ', $values ) . ' )', $table, 'write', $this->id );
-		} finally {
-			$wpdb->last_query  = null;
-			$wpdb->func_call   = null;
-			$wpdb->last_error  = '';
-			$wpdb->last_result = array();
-			if ( is_array( $wpdb->queries ) ) {
-				array_splice( $wpdb->queries, $logged );
-			}
-			if ( is_array( $GLOBALS['EZSQL_ERROR'] ?? null ) ) {
-				array_splice( $GLOBALS['EZSQL_ERROR'], $errors );
-			}
-		}
 	}
 
 	/**
