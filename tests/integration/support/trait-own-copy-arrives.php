@@ -3,7 +3,8 @@
  * What the cases of a staging copy that gets ready by itself share
  * (OwnCopyFolder): this site and its copy in one folder of it, both under a
  * public https name (https-names.php), and an order that goes on request by
- * request (turn(), to()). The class that uses it says the public name of this
+ * request (turn(), to()); then a person who fetches from it and what the
+ * report says (fetch(), changes()). The class that uses it says the public name of this
  * site (LIVE), the row of the agreement (CONSENT) and what the copy is called
  * (ITS).
  *
@@ -23,8 +24,12 @@ use AB_MCP_Own_Copy_Rows as Rows;
 use AB_MCP_Own_Copy_Tables as Tables;
 use AB_MCP_Protected_Store as Store;
 use AB_MCP_Site_Mode as Mode;
+use AB_MCP_Sync_Anchor as Anchor;
 use AB_MCP_Sync_Copy as Sync;
+use AB_MCP_Sync_Pickup as Pickup;
+use AB_MCP_Sync_Report as Report;
 use AB_MCP_Sync_Start as Start;
+use AB_MCP_Transfer as Transfer;
 
 require_once __DIR__ . '/trait-own-copy-stands.php';
 require_once AB_MCP_DIR . 'includes/copy/class-own-copy-arrive.php';
@@ -140,7 +145,7 @@ trait OwnCopyArrives {
 		return '' === $said['code'] ? $said['state'] : $said['code'];
 	}
 
-	/** Requests until the order stands at the beginning of this step; where they wait, the next one goes on. */
+	/** Requests until the order stands at the beginning of this step; where they wait or their time is used up, the next one goes on. */
 	private function to( string $step, array $with = array() ): array {
 		$later = array_fill_keys( array_slice( Copy::STEPS, (int) array_search( $step, Copy::STEPS, true ) ), null );
 		for ( $n = 0; $n < 30; $n++ ) {
@@ -149,7 +154,7 @@ trait OwnCopyArrives {
 				self::assertSame( $step, Copy::state()['step'] );
 				return Copy::state();
 			}
-			self::assertSame( 'waits', $code, (string) wp_json_encode( array_diff_key( Copy::state(), array( 'figures' => '' ) ) ) );
+			self::assertContains( $code, array( 'waits', 'running' ), (string) wp_json_encode( array_diff_key( Copy::state(), array( 'figures' => '' ) ) ) );
 		}
 		self::fail( "The order does not get to $step." );
 	}
@@ -220,5 +225,75 @@ trait OwnCopyArrives {
 		$file = self::folder( '/wp-content/mu-plugins/000-it.php' );
 		file_put_contents( $file, '<?php ' . $code );
 		return $file;
+	}
+
+	/** A person fetches, to the end. */
+	private static function fetch(): void {
+		wp_cache_flush();
+		$said = Pickup::begin( true );
+		for ( $n = 0; $n < 60 && is_string( $said ) && 'done' !== Pickup::state()['stage']; $n++ ) {
+			$said = Pickup::go_on();
+		}
+		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() : '' );
+	}
+
+	/** The entries of the report of the person, each by kind, subtype and ref on the copy, or here. */
+	private static function entries(): array {
+		$out = \AB_MCP_Staging_Gate::as_person( static function (): array {
+			$found = Report::find( Report::mine(), Anchor::active()['source_id'] );
+			self::assertIsArray( $found );
+			$all = array();
+			foreach ( $found['index']['parts'] as $part ) {
+				$all = array_merge( $all, \AB_MCP_Sync_Proposal::read_part( $found['gid'], $part, Report::concurrent() ) );
+			}
+			return $all;
+		} );
+		self::assertIsArray( $out );
+		$by = array();
+		foreach ( $out as $entry ) {
+			$ref = $entry['ref'] ?? $entry['staging']['ref'] ?? $entry['live']['ref'] ?? '';
+			$by[ $entry['kind'] . '|' . ( $entry['subtype'] ?? '' ) . '|' . ( is_scalar( $ref ) ? $ref : wp_json_encode( $ref ) ) ] = $entry;
+		}
+		return $by;
+	}
+
+	/** What the report calls a change of the copy, and what it would write: its result and its action by entry. */
+	private static function changes(): array {
+		$out = array();
+		foreach ( self::entries() as $key => $entry ) {
+			// Of an option without a field of its own, the server and the tables nobody says anything.
+			$named = ! in_array( $entry['kind'], array( 'option', 'environment' ), true ) && ( in_array( $entry['result'] ?? '', Transfer::COPY_CHANGED, true ) || in_array( $entry['action'] ?? '', array( 'take_over', 'create', 'choose', 'remove', 'delete', 'pair' ), true ) );
+			if ( $named || Transfer::stayed( $entry ) > 0 ) {
+				$out[ $key ] = ( $entry['result'] ?? '' ) . ' ' . ( $entry['action'] ?? '' );
+			}
+		}
+		return $out;
+	}
+
+	/** How many changes the card says are only on the copy. */
+	private static function number(): int {
+		return (int) ( Transfer::view()['put']['n'] ?? 0 );
+	}
+
+	/** A web server of this site with four processes, its own and three it makes: its address. It may put a request behind one that runs although another process is free. */
+	private function served(): string {
+		$free = stream_socket_server( 'tcp://127.0.0.1:0' );
+		$here = (string) stream_socket_get_name( $free, false );
+		fclose( $free );
+		$root   = AB_MCP_IT_Sites::docroot( 'a' );
+		$log    = dirname( $root ) . '/run/it-two.log';
+		$server = proc_open( array( PHP_BINARY, '-d', 'opcache.enable=0', '-d', 'opcache.enable_cli=0', '-S', $here, '-t', $root, dirname( __DIR__ ) . '/bin/router.php' ), array( array( 'file', '/dev/null', 'r' ), array( 'file', $log, 'a' ), array( 'file', $log, 'a' ) ), $pipes, null, array( 'PHP_CLI_SERVER_WORKERS' => '3' ) + getenv() );
+		self::assertIsResource( $server );
+		$pid          = (int) proc_get_status( $server )['pid'];
+		$this->undo[] = static function () use ( $server, $pid, $log ): void {
+			exec( "pgrep -P $pid", $workers );
+			foreach ( array_merge( array( $pid ), array_map( 'intval', $workers ) ) as $one ) {
+				posix_kill( $one, SIGTERM );
+			}
+			proc_close( $server );
+			is_file( $log ) && unlink( $log );
+		};
+		self::until( static fn(): bool => ! is_wp_error( wp_remote_get( "http://$here/wp-includes/css/buttons.css" ) ), 'the server answers' );
+		return "http://$here";
 	}
 }

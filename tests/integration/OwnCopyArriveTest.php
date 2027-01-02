@@ -523,28 +523,6 @@ final class OwnCopyArriveTest extends TestCase {
 
 	/* --------------------------------------------------- the whole way */
 
-	/** A web server of this site with four processes, its own and three it makes: its address. It may put a request behind one that runs although another process is free. */
-	private function served(): string {
-		$free = stream_socket_server( 'tcp://127.0.0.1:0' );
-		$here = (string) stream_socket_get_name( $free, false );
-		fclose( $free );
-		$root   = AB_MCP_IT_Sites::docroot( 'a' );
-		$log    = dirname( $root ) . '/run/it-two.log';
-		$server = proc_open( array( PHP_BINARY, '-d', 'opcache.enable=0', '-d', 'opcache.enable_cli=0', '-S', $here, '-t', $root, __DIR__ . '/bin/router.php' ), array( array( 'file', '/dev/null', 'r' ), array( 'file', $log, 'a' ), array( 'file', $log, 'a' ) ), $pipes, null, array( 'PHP_CLI_SERVER_WORKERS' => '3' ) + getenv() );
-		self::assertIsResource( $server );
-		$pid          = (int) proc_get_status( $server )['pid'];
-		$this->undo[] = static function () use ( $server, $pid, $log ): void {
-			exec( "pgrep -P $pid", $workers );
-			foreach ( array_merge( array( $pid ), array_map( 'intval', $workers ) ) as $one ) {
-				posix_kill( $one, SIGTERM );
-			}
-			proc_close( $server );
-			is_file( $log ) && unlink( $log );
-		};
-		self::until( static fn(): bool => ! is_wp_error( wp_remote_get( "http://$here/wp-includes/css/buttons.css" ) ), 'the server answers' );
-		return "http://$here";
-	}
-
 	/**
 	 * From the box to the copy that is connected, private and may be changed,
 	 * with one request after the other and nothing else; meanwhile visitors
@@ -625,6 +603,10 @@ final class OwnCopyArriveTest extends TestCase {
 				}
 			}
 		}
+
+		// A person who fetches from it finds nothing to take over, with every real file.
+		self::fetch();
+		self::assertSame( array( array(), 0 ), array( self::changes(), self::number() ) );
 
 		// An AI that is connected there writes there, and only there.
 		self::sql( "REPLACE INTO abs1_options ( option_name, option_value, autoload ) SELECT option_name, option_value, autoload FROM {$wpdb->options} WHERE option_name = 'ab_mcp_tokens'" );

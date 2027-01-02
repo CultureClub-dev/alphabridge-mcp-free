@@ -22,7 +22,6 @@ use AB_MCP_Put_Live as Put;
 use AB_MCP_Sync_Anchor as Anchor;
 use AB_MCP_Sync_Pairs as Pairs;
 use AB_MCP_Sync_Pickup as Pickup;
-use AB_MCP_Sync_Report as Report;
 use AB_MCP_Sync_Start as Start;
 use AB_MCP_Transfer as Transfer;
 use PHPUnit\Framework\TestCase;
@@ -72,54 +71,6 @@ final class OwnCopyStateTest extends TestCase {
 		}
 		$this->to( 'open', self::whole( $with ) );
 		self::assertSame( 'done', $this->turn( self::whole( $with ) ) );
-	}
-
-	/** A person fetches, to the end. */
-	private static function fetch(): void {
-		wp_cache_flush();
-		$said = Pickup::begin( true );
-		for ( $n = 0; $n < 60 && is_string( $said ) && 'done' !== Pickup::state()['stage']; $n++ ) {
-			$said = Pickup::go_on();
-		}
-		self::assertIsString( $said, is_wp_error( $said ) ? $said->get_error_code() . ': ' . $said->get_error_message() : '' );
-	}
-
-	/** The entries of the report of the person, each by kind, subtype and ref on the copy, or here. */
-	private static function entries(): array {
-		$out = \AB_MCP_Staging_Gate::as_person( static function (): array {
-			$found = Report::find( Report::mine(), Anchor::active()['source_id'] );
-			self::assertIsArray( $found );
-			$all = array();
-			foreach ( $found['index']['parts'] as $part ) {
-				$all = array_merge( $all, \AB_MCP_Sync_Proposal::read_part( $found['gid'], $part, Report::concurrent() ) );
-			}
-			return $all;
-		} );
-		self::assertIsArray( $out );
-		$by = array();
-		foreach ( $out as $entry ) {
-			$ref = $entry['ref'] ?? $entry['staging']['ref'] ?? $entry['live']['ref'] ?? '';
-			$by[ $entry['kind'] . '|' . ( $entry['subtype'] ?? '' ) . '|' . ( is_scalar( $ref ) ? $ref : wp_json_encode( $ref ) ) ] = $entry;
-		}
-		return $by;
-	}
-
-	/** What the report calls a change of the copy, and what it would write: its result and its action by entry. */
-	private static function changes(): array {
-		$out = array();
-		foreach ( self::entries() as $key => $entry ) {
-			// Of an option without a field of its own, the server and the tables nobody says anything.
-			$named = ! in_array( $entry['kind'], array( 'option', 'environment' ), true ) && ( in_array( $entry['result'] ?? '', Transfer::COPY_CHANGED, true ) || in_array( $entry['action'] ?? '', array( 'take_over', 'create', 'choose', 'remove', 'delete', 'pair' ), true ) );
-			if ( $named || Transfer::stayed( $entry ) > 0 ) {
-				$out[ $key ] = ( $entry['result'] ?? '' ) . ' ' . ( $entry['action'] ?? '' );
-			}
-		}
-		return $out;
-	}
-
-	/** How many changes the card says are only on the copy. */
-	private static function number(): int {
-		return (int) ( Transfer::view()['put']['n'] ?? 0 );
 	}
 
 	/** A person puts everything live, to the end of the click; or, where the case says so, is told that there is nothing to take over. */
