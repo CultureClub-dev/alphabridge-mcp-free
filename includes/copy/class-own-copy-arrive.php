@@ -1,7 +1,7 @@
 <?php
 /**
  * How a staging copy this site makes of itself gets ready without a click:
- * the workers of its steps prepare, report and open (AB_MCP_Own_Copy). The way
+ * the workers of its steps prepare, report, state and open (AB_MCP_Own_Copy). The way
  * itself is the one every copy goes (AB_MCP_Sync_Copy): this site prepares,
  * the copy reports with the secret of the preparation at the end of one of its
  * requests, is then the staging site of this one, makes itself private and has
@@ -50,6 +50,17 @@
  *  - expired: its time was over before it reported; not_ours: the tables or
  *    the folder are not those of this order.
  *
+ * STATE. What the copy got only the copy knows, and as long as the guard stands
+ * nobody can change it. So this site fetches its state once before the guard
+ * goes (AB_MCP_Sync_Pickup::arrival()), and notes it as where the copy began:
+ * a copy nobody changed yet has nothing to take over, whatever this site
+ * changed while it was made. A request calls it once, before anything else, as
+ * it takes up to 20 seconds. Its end is every pair; less would let a later
+ * fetching begin with a copy somebody changed. again counts, over every new
+ * beginning, the requests that got no answer or had to begin anew; after TRIES
+ * of them the order holds (no_state), and the copy stays shut. Where somebody
+ * else fetches, it waits and does not count.
+ *
  * OPEN. As long as the guard stands, this site asks with its key, and the copy
  * answers as it will answer a visitor without the guard: with the page of the
  * preview protection, and with its refusal of the REST API, where the plugins
@@ -70,6 +81,34 @@ require_once __DIR__ . '/class-own-copy-addresses.php';
 require_once __DIR__ . '/class-own-copy-config.php';
 require_once __DIR__ . '/class-own-copy-db.php';
 require_once __DIR__ . '/class-own-copy-dir.php';
+
+/**
+ * What fetches from a copy behind its guard: the fetcher of this site with the
+ * key of the guard. That one asks no other address than the one of the copy
+ * (AB_MCP_Sync_Fetcher::get()), so the key goes nowhere else.
+ */
+final class AB_MCP_Own_Copy_Fetcher {
+
+	/** @var string The key of the guard. */
+	private $key;
+
+	/**
+	 * @param array $order Order.
+	 */
+	public function __construct( array $order ) {
+		$this->key = AB_MCP_Own_Copy_Config::key( $order );
+	}
+
+	/**
+	 * @param string $url  Address.
+	 * @param array  $args As AB_MCP_Sync_Fetcher::get().
+	 * @return array|WP_Error
+	 */
+	public function get( $url, array $args = array() ) {
+		$args['headers'] = array( AB_MCP_Own_Copy_Config::HEADER => $this->key ) + (array) ( $args['headers'] ?? array() );
+		return ( new AB_MCP_Sync_Fetcher() )->get( $url, $args );
+	}
+}
 
 /**
  * Class AB_MCP_Own_Copy_Arrive
@@ -332,6 +371,34 @@ final class AB_MCP_Own_Copy_Arrive {
 		return 0 !== strpos( wp_normalize_path( AB_MCP_DIR ), wp_normalize_path( WP_PLUGIN_DIR ) . '/' )
 			&& 1 === preg_match( '#^// ab-mcp-preview-loader .+$#m', $ours, $line )
 			&& in_array( $line[0], explode( "\n", $text ), true );
+	}
+
+	/* ------------------------------------------------------------ state */
+
+	/**
+	 * The worker of state.
+	 *
+	 * @param array $order Order.
+	 * @return array{done:bool,at:array,code:string}
+	 */
+	public static function state( array $order ) {
+		$at = $order['at'];
+		if ( true !== AB_MCP_Own_Copy_Config::is_shut( $order ) ) {
+			return self::says( 'not_ours', $at );
+		}
+		$is = self::is_partner( $order );
+		if ( true !== $is ) {
+			return self::says( null === $is ? 'waits' : 'withdrawn', $at );
+		}
+		if ( ! isset( $at['again'] ) ) {
+			return self::says( 'waits', array( 'again' => 0 ) + $at );
+		}
+		$said = AB_MCP_Sync_Pickup::arrival( new AB_MCP_Own_Copy_Fetcher( $order ) );
+		if ( $said['done'] ) {
+			return array( 'done' => true ) + self::says( '' );
+		}
+		$at['again'] += (int) $said['failed'];
+		return $at['again'] < self::TRIES ? self::says( 'waits', $at ) : self::says( 'no_state', array_diff_key( $at, array( 'again' => true ) ) );
 	}
 
 	/* ------------------------------------------------------------- open */

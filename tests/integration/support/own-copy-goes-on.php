@@ -57,6 +57,7 @@ add_action(
 				'config'  => array( 'AB_MCP_Own_Copy_Config', 'run' ),
 				'files'   => array( 'AB_MCP_Own_Copy_Files', 'run' ),
 				'report'  => array( 'AB_MCP_Own_Copy_Arrive', 'report' ),
+				'state'   => array( 'AB_MCP_Own_Copy_Arrive', 'state' ),
 				'open'    => array( 'AB_MCP_Own_Copy_Arrive', 'open' ),
 			),
 			1

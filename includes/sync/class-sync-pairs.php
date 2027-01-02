@@ -234,9 +234,10 @@ final class AB_MCP_Sync_Unit_Proof {
 	 *
 	 * @param string $report_id The report.
 	 * @param string $source_id The source of the confirmed key.
+	 * @param bool   $arrival   Whether it is the one of the arrival of that copy (AB_MCP_Sync_Pickup::arrival()).
 	 * @return self|WP_Error
 	 */
-	public static function of_report( $report_id, $source_id ) {
+	public static function of_report( $report_id, $source_id, $arrival = false ) {
 		require_once __DIR__ . '/class-sync-report.php';
 		require_once __DIR__ . '/class-sync-start.php';
 		$found = AB_MCP_Sync_Report::find( (string) $report_id, (string) $source_id );
@@ -248,11 +249,12 @@ final class AB_MCP_Sync_Unit_Proof {
 		$noted = array() === $began ? AB_MCP_Sync_Start::units( (string) $source_id, true ) : $began;
 		return new self(
 			array(
-				'origin' => 'clone',
-				'source' => (string) $source_id,
-				'lines'  => $lines,
-				'began'  => $began,
-				'noted'  => is_wp_error( $noted ) ? array() : $noted,
+				'origin'  => 'clone',
+				'source'  => (string) $source_id,
+				'lines'   => $lines,
+				'began'   => $began,
+				'noted'   => is_wp_error( $noted ) ? array() : $noted,
+				'arrival' => (bool) $arrival,
 			)
 		);
 	}
@@ -271,7 +273,9 @@ final class AB_MCP_Sync_Unit_Proof {
 	/**
 	 * The part of an operation the report gives a base: of one the same on
 	 * both sites that (alike), else that of the state the copy began from
-	 * (began).
+	 * (began). At the arrival of a copy its side is what it got, and so is that
+	 * of this site where that state does not know the unit; what the copy has
+	 * not gets none.
 	 *
 	 * @param string $source_id The source.
 	 * @param string $kind      Kind.
@@ -288,6 +292,14 @@ final class AB_MCP_Sync_Unit_Proof {
 			return null;
 		}
 		$same = hash_equals( $l, $s );
+		if ( ! $same && ! empty( $this->fields['arrival'] ) ) {
+			$was = $this->fields[ $on ? 'noted' : 'began' ][ $kind . "\0" . $ref ][ $part ] ?? $s;
+			return '' === $s || ! is_string( $was ) ? null : array(
+				'mode'         => 'began',
+				'base_live'    => $was,
+				'base_staging' => $s,
+			);
+		}
 		$base = $same ? $l : ( $this->fields[ $on ? 'noted' : 'began' ][ $kind . "\0" . $ref ][ $part ] ?? null );
 		if ( $on && ( $base !== $l || ! AB_MCP_Sync_Pairs::turns_on( $lines['staging'] ?? array(), $lines['live'] ?? array() ) ) ) {
 			return null;

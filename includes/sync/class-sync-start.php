@@ -66,7 +66,7 @@ final class AB_MCP_Sync_Start {
 	/** Where the noting of a person stands: gid (the group it reads into), user_id, origin (hex), at, objects, parts (kept so far), base ('' until it is whole), from (the parts the last call began with), tries (the calls that began there), code ('' or that of the last refusal), and once the inventory is whole units (units_read()). */
 	const OPTION_TAKING = 'ab_mcp_sync_start_taking';
 
-	/** The state the staging copy of the pair began from: gid, source_id; once it is used up (used()), its group as dates instead of gid, and what was removed on the copy before its first fetching (removed), and the kinds late() is done with (late). With either told: what the click may not read and was named, with the time this site had last saved it then (locked_now()). */
+	/** The state the staging copy of the pair began from: gid, source_id; once it is used up (used()), its group as dates instead of gid, and what was removed on the copy before its first fetching (removed), and the kinds late() is done with (late), and what the copy had of settings() as it arrived (arrived: the SHA-256 of kind and ref => the hash). With either told: what the click may not read and was named, with the time this site had last saved it then (locked_now()). */
 	const OPTION = 'ab_mcp_sync_start';
 
 	/** One request at a time reads. */
@@ -791,6 +791,22 @@ final class AB_MCP_Sync_Start {
 	}
 
 	/**
+	 * A line of an inventory as of() gives one of the state
+	 * (AB_MCP_Sync_Pickup::arrival()).
+	 *
+	 * @param array $line The line.
+	 * @return array{kind:string,subtype:string,language:string,name:string|null,ref:string,hash:string|null,instances:array|null,modified:int|null}
+	 */
+	public static function as_noted( array $line ) {
+		return self::is( $line ) + array(
+			'ref'       => AB_MCP_Sync_Post_Writer::bytes( $line['ref'] ),
+			'hash'      => ! empty( $line['complete'] ) && is_string( $line['hash'] ?? null ) && AB_MCP_Sync_Canon::VERSION === ( $line['canon'] ?? null ) ? $line['hash'] : null,
+			'instances' => is_array( $line['instances'] ?? null ) ? array_values( $line['instances'] ) : null,
+			'modified'  => is_int( $line['modified'] ?? null ) ? $line['modified'] : null,
+		);
+	}
+
+	/**
 	 * Every line of a state as it was written; none where the store keeps its
 	 * group no longer.
 	 *
@@ -1268,26 +1284,11 @@ final class AB_MCP_Sync_Start {
 	 * @return array<string,true|string> By kind|ref on the copy; never: also with a pair.
 	 */
 	public static function as_began( $source_id, array $copy, array $live ) {
-		$read = static function ( array $lines ): array {
-			$out = array();
-			foreach ( $lines as $line ) {
-				$kind = $line['kind'] ?? null;
-				if ( ! in_array( $kind, array( 'option', 'theme_mod' ), true ) || empty( $line['complete'] ) || ! is_string( $line['hash'] ?? null ) ) {
-					continue;
-				}
-				// The name as the state has it (short()): it can hold bytes that are no UTF-8.
-				$ref = AB_MCP_Sync_Post_Writer::bytes( $line['ref'] ?? null );
-				if ( 'theme_mod' === $kind || in_array( $ref, AB_MCP_Sync_Option_Schema::FIELDS, true ) ) {
-					$out[ $kind . "\0" . $ref ] = $line;
-				}
-			}
-			return $out;
-		};
 		$as   = static fn( string $key ): string => implode( '|', explode( "\0", $key, 2 ) );
-		$here = $read( $live );
+		$here = self::settings( $live );
 		$now  = array();
 		$out  = array();
-		foreach ( $read( $copy ) as $key => $line ) {
+		foreach ( self::settings( $copy ) as $key => $line ) {
 			if ( 'theme_mod' === $line['kind'] && AB_MCP_Sync_Kinds::theme_never( AB_MCP_Sync_Post_Writer::bytes( $line['identity']['theme_mod'] ?? '' ) ) ) {
 				$out[ $as( $key ) ] = 'never'; // No setting: a copy of an older version still sends it.
 				continue;
@@ -1308,7 +1309,10 @@ final class AB_MCP_Sync_Start {
 			}
 		}
 		$bound = array() === $now ? array() : self::row( self::OPTION );
-		$state = '' !== (string) $source_id && $source_id === ( $bound['source_id'] ?? null ) ? self::state( $bound ) : null;
+		$bound = '' !== (string) $source_id && $source_id === ( $bound['source_id'] ?? null ) ? $bound : array();
+		// What the copy had as it arrived says more than what this site had before it was made.
+		$came  = $bound['arrived'] ?? null;
+		$state = is_array( $came ) ? null : self::state( $bound );
 		$runs  = null;
 		foreach ( $now as $key => $hash ) {
 			$row = 0 === strpos( $key, "theme_mod\0" ) ? AB_MCP_Sync_Kinds::theme_row_of( substr( $key, strlen( "theme_mod\0" ) ) ) : 'theme_mods_';
@@ -1319,8 +1323,30 @@ final class AB_MCP_Sync_Start {
 					continue;
 				}
 			}
-			if ( ( $state[ $key ]['hash'] ?? null ) === $hash ) {
+			if ( ( is_array( $came ) ? $came[ hash( 'sha256', $key ) ] ?? null : $state[ $key ]['hash'] ?? null ) === $hash ) {
 				$out[ $as( $key ) ] = true;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Of the lines of a site the settings as_began() tells of, read whole.
+	 *
+	 * @param array[] $lines The lines.
+	 * @return array<string,array> By kind NUL ref.
+	 */
+	private static function settings( array $lines ) {
+		$out = array();
+		foreach ( $lines as $line ) {
+			$kind = $line['kind'] ?? null;
+			if ( ! in_array( $kind, array( 'option', 'theme_mod' ), true ) || empty( $line['complete'] ) || ! is_string( $line['hash'] ?? null ) ) {
+				continue;
+			}
+			// The name as the state has it (short()): it can hold bytes that are no UTF-8.
+			$ref = AB_MCP_Sync_Post_Writer::bytes( $line['ref'] ?? null );
+			if ( 'theme_mod' === $kind || in_array( $ref, AB_MCP_Sync_Option_Schema::FIELDS, true ) ) {
+				$out[ $kind . "\0" . $ref ] = $line;
 			}
 		}
 		return $out;
@@ -1513,13 +1539,18 @@ final class AB_MCP_Sync_Start {
 	 * @param string               $source_id The source of the confirmed key.
 	 * @param array<string,string> $removed   removed().
 	 * @param string[]             $late      The pair kinds nothing is left of for a later fetching (late()).
+	 * @param array[]              $came      At the arrival of the copy (AB_MCP_Sync_Pickup::arrival()) its lines.
 	 */
-	public static function used( $source_id, array $removed = array(), array $late = array() ) {
+	public static function used( $source_id, array $removed = array(), array $late = array(), array $came = array() ) {
 		$gid = self::group( $source_id );
 		if ( ! is_string( $gid ) || '' === $gid ) {
 			return;
 		}
-		self::note_of( $source_id, array( 'gid' => null, 'dates' => $gid, 'removed' => $removed, 'late' => $late ) );
+		$arrived = array();
+		foreach ( self::settings( $came ) as $key => $line ) {
+			$arrived[ hash( 'sha256', $key ) ] = $line['hash'];
+		}
+		self::note_of( $source_id, array( 'gid' => null, 'dates' => $gid, 'removed' => $removed, 'late' => $late, 'arrived' => $arrived ) );
 		self::clean();
 	}
 
@@ -1529,7 +1560,7 @@ final class AB_MCP_Sync_Start {
 	 * another copy by now, or does not read.
 	 *
 	 * @param string $source_id The source.
-	 * @param array  $fields    gid, dates, removed, late, told.
+	 * @param array  $fields    gid, dates, removed, late, arrived, told.
 	 */
 	private static function note_of( $source_id, array $fields ) {
 		$bound = self::row( self::OPTION );
